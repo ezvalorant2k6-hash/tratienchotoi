@@ -14,6 +14,7 @@ import {
   Lock,
   Plus,
   Sparkles,
+  Trash2,
   Users,
 } from "lucide-react";
 import { compressImageFile } from "@/lib/image-compress";
@@ -50,6 +51,16 @@ function saveFundLocally(item: LocalSavedFund) {
   }
 }
 
+function removeFundLocally(slug: string) {
+  if (typeof window === "undefined") return;
+  const updated = loadSavedFunds().filter((f) => f.slug !== slug);
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 interface CreatedResult {
   slug: string;
   adminToken: string;
@@ -75,6 +86,11 @@ export function CreateFundForm() {
   const [copiedField, setCopiedField] = useState<"public" | "admin" | null>(
     null
   );
+  const [confirmDeleteSlug, setConfirmDeleteSlug] = useState<string | null>(
+    null
+  );
+  const [deletingSlug, setDeletingSlug] = useState<string | null>(null);
+  const [recentError, setRecentError] = useState<string | null>(null);
 
   const titleId = useId();
   const amountId = useId();
@@ -236,6 +252,32 @@ export function CreateFundForm() {
     setError(null);
   };
 
+  const handleDeleteRecentFund = async (item: LocalSavedFund) => {
+    if (deletingSlug) return;
+    setDeletingSlug(item.slug);
+    setRecentError(null);
+    try {
+      const res = await fetch(
+        `/api/funds/${item.slug}?token=${encodeURIComponent(item.adminToken)}`,
+        { method: "DELETE" }
+      );
+      if (res.ok || res.status === 404) {
+        removeFundLocally(item.slug);
+        setRecentFunds((prev) => prev.filter((f) => f.slug !== item.slug));
+        setConfirmDeleteSlug(null);
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      setRecentError(
+        data.error || "Không thể xóa đợt thu này. Vui lòng thử lại."
+      );
+    } catch {
+      setRecentError("Lỗi kết nối máy chủ khi xóa đợt thu.");
+    } finally {
+      setDeletingSlug(null);
+    }
+  };
+
   const origin = typeof window !== "undefined" ? window.location.origin : "";
 
   if (created) {
@@ -392,37 +434,92 @@ export function CreateFundForm() {
               Lưu trên trình duyệt này
             </span>
           </div>
+          {recentError && (
+            <div
+              role="alert"
+              className="mb-2.5 flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300"
+            >
+              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>{recentError}</span>
+            </div>
+          )}
           <div className="grid gap-2 sm:grid-cols-2">
-            {recentFunds.slice(0, 4).map((item) => (
-              <div
-                key={item.slug}
-                className="flex items-center justify-between gap-2 rounded-xl border border-[#1E2D4A] bg-[#0B1221] px-3 py-2 transition hover:border-sky-400/40"
-              >
-                <div className="min-w-0">
-                  <div className="truncate text-xs font-medium text-slate-100">
-                    {item.title}
+            {recentFunds.slice(0, 4).map((item) => {
+              const isConfirming = confirmDeleteSlug === item.slug;
+              const isDeleting = deletingSlug === item.slug;
+
+              return (
+                <div
+                  key={item.slug}
+                  className="rounded-xl border border-[#1E2D4A] bg-[#0B1221] px-3 py-2.5 transition hover:border-sky-400/40"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-medium text-slate-100">
+                        {item.title}
+                      </div>
+                      <div className="text-[11px] text-slate-400 tabular-nums">
+                        {formatVND(item.amountPerPerson)} × {item.targetPeople} người
+                        {item.createdAt ? ` · ${formatDateTimeVN(item.createdAt)}` : ""}
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <Link
+                        href={`/f/${item.slug}`}
+                        className="rounded-md border border-[#1E2D4A] bg-[#0F172A] px-2 py-1 text-[11px] font-medium text-slate-200 hover:bg-[#16223A]"
+                      >
+                        Công khai
+                      </Link>
+                      <Link
+                        href={`/f/${item.slug}/admin?token=${item.adminToken}`}
+                        className="rounded-md bg-blue-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-blue-500"
+                      >
+                        Quản trị
+                      </Link>
+                      <button
+                        type="button"
+                        disabled={isDeleting}
+                        onClick={() => {
+                          setRecentError(null);
+                          setConfirmDeleteSlug(isConfirming ? null : item.slug);
+                        }}
+                        title="Xóa đợt thu"
+                        aria-label={`Xóa đợt thu ${item.title}`}
+                        className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-[#1E2D4A] bg-[#0F172A] text-slate-400 transition hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-300 disabled:opacity-50"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
                   </div>
-                  <div className="text-[11px] text-slate-400 tabular-nums">
-                    {formatVND(item.amountPerPerson)} × {item.targetPeople} người
-                    {item.createdAt ? ` · ${formatDateTimeVN(item.createdAt)}` : ""}
-                  </div>
+
+                  {isConfirming && (
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[#1E2D4A] pt-2 text-[11px]">
+                      <span className="text-rose-300">
+                        Xóa link, ảnh QR và toàn bộ lượt nộp?
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={isDeleting}
+                          onClick={() => handleDeleteRecentFund(item)}
+                          className="inline-flex items-center gap-1 rounded bg-rose-600 px-2 py-0.5 font-medium text-white hover:bg-rose-500 disabled:opacity-60"
+                        >
+                          {isDeleting ? "Đang xóa..." : "Xóa vĩnh viễn"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isDeleting}
+                          onClick={() => setConfirmDeleteSlug(null)}
+                          className="rounded border border-[#1E2D4A] px-2 py-0.5 text-slate-300 hover:bg-[#16223A]"
+                        >
+                          Hủy
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <Link
-                    href={`/f/${item.slug}`}
-                    className="rounded-md border border-[#1E2D4A] bg-[#0F172A] px-2 py-1 text-[11px] font-medium text-slate-200 hover:bg-[#16223A]"
-                  >
-                    Công khai
-                  </Link>
-                  <Link
-                    href={`/f/${item.slug}/admin?token=${item.adminToken}`}
-                    className="rounded-md bg-blue-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-blue-500"
-                  >
-                    Quản trị
-                  </Link>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}

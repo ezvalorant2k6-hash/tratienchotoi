@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Calendar,
   Check,
@@ -58,7 +59,11 @@ export function AdminFundClient({
   const [editingAmount, setEditingAmount] = useState<string>("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [deleteFundOpen, setDeleteFundOpen] = useState(false);
+  const [deletingFund, setDeletingFund] = useState(false);
+  const [deleteFundError, setDeleteFundError] = useState<string | null>(null);
 
+  const router = useRouter();
   const tableHeadingId = useId();
 
   const sortedSubmissions = useMemo(
@@ -227,6 +232,50 @@ export function AdminFundClient({
     }
   };
 
+  const handleDeleteFund = async () => {
+    if (deletingFund) return;
+    setDeletingFund(true);
+    setDeleteFundError(null);
+    try {
+      const res = await fetch(
+        `/api/funds/${fund.slug}?token=${encodeURIComponent(adminToken)}`,
+        { method: "DELETE" }
+      );
+      if (!res.ok && res.status !== 404) {
+        const data = await res.json().catch(() => ({}));
+        setDeleteFundError(
+          data.error || "Không thể xóa đợt thu lúc này. Vui lòng thử lại."
+        );
+        return;
+      }
+
+      try {
+        const raw = window.localStorage.getItem("tratienchotoi_my_funds");
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            const next = parsed.filter(
+              (f: { slug?: string }) => f?.slug !== fund.slug
+            );
+            window.localStorage.setItem(
+              "tratienchotoi_my_funds",
+              JSON.stringify(next)
+            );
+          }
+        }
+      } catch {
+        // Ignore storage errors
+      }
+
+      setDeleteFundOpen(false);
+      router.push("/");
+    } catch {
+      setDeleteFundError("Lỗi kết nối máy chủ khi xóa đợt thu.");
+    } finally {
+      setDeletingFund(false);
+    }
+  };
+
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const publicUrl = `${origin}/f/${fund.slug}`;
   const adminUrl = `${origin}/f/${fund.slug}/admin?token=${adminToken}`;
@@ -339,6 +388,17 @@ export function AdminFundClient({
                     <span>Copy link quản trị</span>
                   </>
                 )}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteFundError(null);
+                  setDeleteFundOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-300 transition hover:bg-rose-500/20"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Xóa đợt thu</span>
               </button>
             </div>
           </div>
@@ -730,6 +790,52 @@ export function AdminFundClient({
             </div>
           </div>
         )}
+      </ModalDialog>
+
+      <ModalDialog
+        open={deleteFundOpen}
+        onClose={() => {
+          if (!deletingFund) setDeleteFundOpen(false);
+        }}
+        title="Xác nhận xóa đợt thu tiền"
+        maxWidthClass="max-w-md"
+      >
+        <div className="space-y-4 text-xs">
+          <p className="leading-relaxed text-slate-300">
+            Bạn có chắc muốn xóa vĩnh viễn đợt thu{" "}
+            <span className="font-semibold text-slate-100">{fund.title}</span>?
+            Link công khai, ảnh mã QR và toàn bộ ảnh minh chứng / danh sách đã nộp sẽ bị xóa khỏi hệ thống và không thể khôi phục.
+          </p>
+
+          {deleteFundError && (
+            <div
+              role="alert"
+              className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-rose-300"
+            >
+              {deleteFundError}
+            </div>
+          )}
+
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <button
+              type="button"
+              disabled={deletingFund}
+              onClick={() => setDeleteFundOpen(false)}
+              className="rounded-lg border border-[#1E2D4A] bg-[#0B1221] px-3.5 py-2 font-medium text-slate-200 hover:bg-[#16223A] disabled:opacity-50"
+            >
+              Hủy
+            </button>
+            <button
+              type="button"
+              disabled={deletingFund}
+              onClick={handleDeleteFund}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3.5 py-2 font-medium text-white hover:bg-rose-500 disabled:opacity-60"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>{deletingFund ? "Đang xóa..." : "Xóa vĩnh viễn"}</span>
+            </button>
+          </div>
+        </div>
       </ModalDialog>
     </div>
   );

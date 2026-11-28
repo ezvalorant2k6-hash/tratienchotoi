@@ -503,6 +503,89 @@ export async function deleteSubmission(
   });
 }
 
+function extractQrObjectPath(qrImageUrl: string): string | null {
+  const marker = `/${QR_BUCKET}/`;
+  const idx = qrImageUrl.indexOf(marker);
+  if (idx === -1) return null;
+  const raw = qrImageUrl.slice(idx + marker.length).split("?")[0] ?? "";
+  return raw ? decodeURIComponent(raw) : null;
+}
+
+/**
+ * Xóa hoàn toàn 1 đợt thu tiền cùng toàn bộ lượt nộp, ảnh QR và ảnh minh chứng liên quan.
+ */
+export async function deleteFund(fund: Fund): Promise<boolean> {
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseAdmin();
+
+    const { data: subRows } = await supabase
+      .from("submissions")
+      .select("proof_image_path")
+      .eq("fund_id", fund.id)
+      .not("proof_image_path", "is", null);
+
+    const proofPaths = (subRows ?? [])
+      .map((r) => r.proof_image_path as string | null)
+      .filter((p): p is string => Boolean(p));
+
+    if (proofPaths.length > 0) {
+      await supabase.storage
+        .from(PROOF_BUCKET)
+        .remove(proofPaths)
+        .catch(() => undefined);
+    }
+
+    const qrObjectPath = extractQrObjectPath(fund.qr_image_url);
+    if (qrObjectPath) {
+      await supabase.storage
+        .from(QR_BUCKET)
+        .remove([qrObjectPath])
+        .catch(() => undefined);
+    }
+
+    const { error } = await supabase
+      .from("funds")
+      .delete()
+      .eq("id", fund.id);
+
+    return !error;
+  }
+
+  return withLocalLock(async () => {
+    const db = await readLocalDb();
+    const fundIdx = db.funds.findIndex((f) => f.id === fund.id);
+    if (fundIdx === -1) return false;
+
+    const [removedFund] = db.funds.splice(fundIdx, 1);
+    const removedSubmissions = db.submissions.filter(
+      (s) => s.fund_id === fund.id
+    );
+    db.submissions = db.submissions.filter((s) => s.fund_id !== fund.id);
+
+    await writeLocalDb(db);
+
+    for (const sub of removedSubmissions) {
+      if (sub.proof_image_path) {
+        const safeName = path.basename(sub.proof_image_path);
+        await fs
+          .unlink(path.join(LOCAL_PROOF_DIR, safeName))
+          .catch(() => undefined);
+      }
+    }
+
+    if (removedFund.qr_image_url.startsWith("/api/uploads/qr/")) {
+      const qrFile = path.basename(removedFund.qr_image_url.split("?")[0] ?? "");
+      if (qrFile) {
+        await fs
+          .unlink(path.join(LOCAL_QR_DIR, qrFile))
+          .catch(() => undefined);
+      }
+    }
+
+    return true;
+  });
+}
+
 /**
  * Tự động xóa toàn bộ ảnh minh chứng của 1 đợt thu khi quá 7 ngày kể từ lúc tạo link.
  * Dữ liệu tên, số tiền và trạng thái vẫn được giữ nguyên.
