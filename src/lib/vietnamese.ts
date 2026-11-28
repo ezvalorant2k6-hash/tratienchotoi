@@ -39,6 +39,28 @@ export function formatVND(amount: number): string {
 }
 
 /**
+ * Formats an ISO timestamp into Vietnamese time + date (Asia/Ho_Chi_Minh),
+ * e.g. "20:45 · 28/11/2026".
+ */
+export function formatDateTimeVN(isoString: string): string {
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return "";
+  const timePart = new Intl.DateTimeFormat("vi-VN", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(date);
+  const datePart = new Intl.DateTimeFormat("vi-VN", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).format(date);
+  return `${timePart} · ${datePart}`;
+}
+
+/**
  * Formats elapsed seconds since fund creation into concise Vietnamese copy.
  */
 export function formatElapsedSinceCreation(seconds: number): string {

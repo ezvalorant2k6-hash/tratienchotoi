@@ -4,9 +4,18 @@ import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, Copy, Lock, PartyPopper, RefreshCw, X } from "lucide-react";
+import {
+  Calendar,
+  Check,
+  Copy,
+  Lock,
+  PartyPopper,
+  RefreshCw,
+  X,
+} from "lucide-react";
 import {
   computeUnpaidMembers,
+  formatDateTimeVN,
   formatVND,
   sortByVietnameseLastName,
 } from "@/lib/vietnamese";
@@ -89,6 +98,11 @@ export function PublicFundClient({
       ? Math.min(100, Math.round((totalCollected / targetTotal) * 100))
       : 0;
 
+  const createdAtLabel = useMemo(
+    () => formatDateTimeVN(fund.created_at),
+    [fund.created_at]
+  );
+
   const handleSubmitted = (created: PublicSubmission) => {
     setSubmissions((prev) =>
       sortByVietnameseLastName([...prev, created], (s) => s.payer_name)
@@ -127,10 +141,10 @@ export function PublicFundClient({
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] bg-dot-pattern relative">
+    <div className="min-h-screen bg-[#070D19] bg-dot-pattern relative">
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-[radial-gradient(ellipse_at_top,rgba(16,185,129,0.1),transparent_70%)]"
+        className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-[radial-gradient(ellipse_at_top,rgba(56,189,248,0.12),transparent_70%)]"
       />
 
       {/* Celebration Toast Notification */}
@@ -143,23 +157,23 @@ export function PublicFundClient({
             transition={{ duration: 0.22, ease: "easeOut" }}
             role="status"
             aria-live="polite"
-            className="fixed right-4 bottom-4 left-4 z-50 rounded-2xl border border-emerald-300 bg-white/95 p-3.5 shadow-lg backdrop-blur-md sm:left-auto sm:w-full sm:max-w-sm"
+            className="fixed right-4 bottom-4 left-4 z-50 rounded-2xl border border-sky-400/40 bg-[#0F172A]/95 p-3.5 shadow-xl shadow-black/50 backdrop-blur-md sm:left-auto sm:w-full sm:max-w-sm"
           >
             <div className="flex items-start gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-sky-500 text-white">
                 <PartyPopper className="h-4 w-4" />
               </div>
               <div className="min-w-0 flex-1 text-xs">
-                <div className="font-semibold text-slate-900">
+                <div className="font-semibold text-slate-100">
                   Nộp tiền thành công! 🎉
                 </div>
-                <p className="mt-0.5 text-slate-600">
+                <p className="mt-0.5 text-slate-300">
                   Chúc mừng{" "}
-                  <span className="font-semibold text-slate-900">
+                  <span className="font-semibold text-white">
                     {celebrationToast.payerName}
                   </span>
                   ! Đã cộng{" "}
-                  <span className="font-semibold text-emerald-700 tabular-nums">
+                  <span className="font-semibold text-sky-300 tabular-nums">
                     {formatVND(celebrationToast.amount)}
                   </span>{" "}
                   vào quỹ.
@@ -168,7 +182,7 @@ export function PublicFundClient({
               <button
                 type="button"
                 onClick={() => setCelebrationToast(null)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
                 aria-label="Đóng thông báo"
               >
                 <X className="h-4 w-4" />
@@ -178,15 +192,19 @@ export function PublicFundClient({
         )}
       </AnimatePresence>
 
-      <header className="relative border-b border-slate-200/80 bg-white/85 backdrop-blur-sm">
+      <header className="relative border-b border-[#1E2D4A] bg-[#0B1221]/85 backdrop-blur-md">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <Link
             href="/"
-            className="flex items-center gap-2 text-sm font-semibold tracking-tight text-slate-900"
+            className="flex items-center gap-2 text-sm font-semibold tracking-tight text-slate-100"
           >
-            <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-emerald-500 to-teal-600 text-xs font-bold text-white shadow-xs">
-              ₫
-            </span>
+            <Image
+              src="/mascot-cat.png"
+              alt="tratienchotoi.vn"
+              width={28}
+              height={28}
+              className="h-7 w-7 rounded-lg border border-sky-400/30 object-cover shadow-xs"
+            />
             <span>tratienchotoi.vn</span>
           </Link>
 
@@ -194,25 +212,25 @@ export function PublicFundClient({
             {savedAdminToken && (
               <Link
                 href={`/f/${fund.slug}/admin?token=${savedAdminToken}`}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#1E2D4A] bg-[#0F172A] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-[#16223A]"
               >
-                <Lock className="h-3.5 w-3.5 text-slate-500" />
+                <Lock className="h-3.5 w-3.5 text-slate-400" />
                 <span>Quản trị</span>
               </Link>
             )}
             <button
               type="button"
               onClick={handleCopyPublicLink}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 active:scale-[0.98]"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#1E2D4A] bg-[#0F172A] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-[#16223A] active:scale-[0.98]"
             >
               {copiedLink ? (
                 <>
-                  <Check className="h-3.5 w-3.5 text-emerald-600" />
+                  <Check className="h-3.5 w-3.5 text-emerald-400" />
                   <span>Đã copy link</span>
                 </>
               ) : (
                 <>
-                  <Copy className="h-3.5 w-3.5 text-slate-500" />
+                  <Copy className="h-3.5 w-3.5 text-slate-400" />
                   <span>Copy link</span>
                 </>
               )}
@@ -223,35 +241,41 @@ export function PublicFundClient({
 
       <main className="relative mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8 space-y-6">
         {/* Progress Header Card (Screenshot-ready) */}
-        <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
-          <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-emerald-200/80 bg-emerald-50/70 py-0.5 pr-3 pl-1 text-[11px] font-medium text-emerald-800">
-            <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-full border border-emerald-200/80 bg-white">
-              <Image
-                src="/mascot-chibi.png"
-                alt="Trợ lý thu quỹ"
-                width={20}
-                height={20}
-                className="h-full w-full select-none object-contain mix-blend-multiply"
-              />
-            </span>
-            <span>Trợ lý thu quỹ · Quét QR & gửi bill tự động</span>
-          </div>
-
+        <section className="rounded-2xl border border-[#1E2D4A] bg-[#0F172A]/95 p-5 shadow-lg shadow-black/25">
           <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="space-y-1">
+            <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-400/30 bg-sky-500/10 px-2.5 py-0.5 text-[11px] font-medium text-sky-300">
+                  <Image
+                    src="/mascot-cat.png"
+                    alt="Trợ lý mèo chibi"
+                    width={16}
+                    height={16}
+                    className="h-4 w-4 rounded-full object-cover"
+                  />
+                  <span>Trợ lý thu quỹ · Quét QR &amp; gửi bill</span>
+                </span>
+                {createdAtLabel && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#1E2D4A] bg-[#0B1221] px-2.5 py-0.5 text-[11px] text-slate-400 tabular-nums">
+                    <Calendar className="h-3 w-3 text-sky-400" />
+                    Tạo lúc {createdAtLabel}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-xl font-semibold tracking-tight text-slate-100 sm:text-2xl">
                   {fund.title}
                 </h1>
                 {progressPercent >= 100 && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">
                     🎉 Đã thu đủ quỹ!
                   </span>
                 )}
               </div>
-              <p className="text-xs text-slate-500 tabular-nums">
+              <p className="text-xs text-slate-400 tabular-nums">
                 Mức thu:{" "}
-                <span className="font-semibold text-slate-900">
+                <span className="font-semibold text-slate-100">
                   {formatVND(fund.amount_per_person)}
                 </span>{" "}
                 / người · Mục tiêu {fund.target_people} người
@@ -262,7 +286,7 @@ export function PublicFundClient({
               type="button"
               onClick={handleRefresh}
               disabled={refreshing}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#1E2D4A] bg-[#0B1221] px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:bg-[#16223A] hover:text-white"
               aria-label="Làm mới danh sách"
             >
               <RefreshCw
@@ -275,14 +299,14 @@ export function PublicFundClient({
           <div className="mt-5 space-y-2">
             <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm tabular-nums">
               <div>
-                <span className="text-lg font-bold text-emerald-700">
+                <span className="text-lg font-bold text-sky-300">
                   {formatVND(totalCollected)}
                 </span>{" "}
-                <span className="text-xs text-slate-500">
+                <span className="text-xs text-slate-400">
                   / {formatVND(targetTotal)}
                 </span>
               </div>
-              <div className="text-xs font-semibold text-slate-700">
+              <div className="text-xs font-semibold text-slate-300">
                 {sortedSubmissions.length} / {fund.target_people} người (
                 {progressPercent}%)
               </div>
@@ -294,16 +318,16 @@ export function PublicFundClient({
               aria-valuemin={0}
               aria-valuemax={100}
               aria-label="Tiến độ thu quỹ"
-              className="relative h-2.5 w-full overflow-hidden rounded-full bg-slate-100"
+              className="relative h-2.5 w-full overflow-hidden rounded-full bg-[#0B1221]"
             >
               <motion.div
-                className="relative h-full overflow-hidden rounded-full bg-gradient-to-r from-emerald-500 to-teal-500"
+                className="relative h-full overflow-hidden rounded-full bg-gradient-to-r from-blue-500 to-sky-400"
                 initial={false}
                 animate={{ width: `${progressPercent}%` }}
                 transition={{ duration: 0.45, ease: "easeOut" }}
               >
                 {progressPercent > 0 && progressPercent < 100 && (
-                  <div className="animate-shimmer absolute inset-0 w-1/2 bg-gradient-to-r from-transparent via-white/35 to-transparent" />
+                  <div className="animate-shimmer absolute inset-0 w-1/2 bg-gradient-to-r from-transparent via-white/30 to-transparent" />
                 )}
               </motion.div>
             </div>

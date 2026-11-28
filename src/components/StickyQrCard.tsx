@@ -27,15 +27,15 @@ export function StickyQrCard({ fund }: StickyQrCardProps) {
 
   return (
     <>
-      <aside className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm lg:sticky lg:top-6">
-        <div className="h-1 w-full bg-gradient-to-r from-emerald-500 to-teal-500" />
+      <aside className="overflow-hidden rounded-2xl border border-[#1E2D4A] bg-[#0F172A]/95 shadow-lg shadow-black/25 lg:sticky lg:top-6">
+        <div className="h-1 w-full bg-gradient-to-r from-blue-500 to-sky-400" />
         <div className="p-4">
-          <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
-            <div className="flex items-center gap-1.5 text-xs font-medium text-slate-600">
-              <QrCode className="h-3.5 w-3.5 text-emerald-600" />
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#1E2D4A]">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-slate-300">
+              <QrCode className="h-3.5 w-3.5 text-sky-400" />
               <span>Mã QR nhận tiền</span>
             </div>
-            <span className="inline-flex items-center rounded-full bg-emerald-600 px-2.5 py-0.5 text-xs font-semibold text-white tabular-nums shadow-xs">
+            <span className="inline-flex items-center rounded-full bg-gradient-to-r from-blue-600 to-sky-500 px-2.5 py-0.5 text-xs font-semibold text-white tabular-nums shadow-xs">
               {formatVND(fund.amount_per_person)}
             </span>
           </div>
@@ -44,27 +44,27 @@ export function StickyQrCard({ fund }: StickyQrCardProps) {
             <button
               type="button"
               onClick={() => setZoomOpen(true)}
-              className="group relative mx-auto w-28 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-50/70 transition hover:border-emerald-300 sm:w-44"
+              className="group relative mx-auto w-28 shrink-0 overflow-hidden rounded-xl border border-slate-700/80 bg-white p-1.5 transition hover:border-sky-400 sm:w-44"
               aria-label="Phóng to mã QR"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={fund.qr_image_url}
                 alt={`Mã QR chuyển khoản ${fund.title}`}
-                className="aspect-square w-full object-contain p-1.5 transition duration-200 group-hover:scale-[1.03]"
+                className="aspect-square w-full object-contain transition duration-200 group-hover:scale-[1.03]"
               />
-              <span className="absolute right-1.5 bottom-1.5 inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white/95 px-1.5 py-0.5 text-[10px] font-medium text-slate-800 shadow-xs">
-                <Maximize2 className="h-2.5 w-2.5 text-emerald-600" />
+              <span className="absolute right-1.5 bottom-1.5 inline-flex items-center gap-1 rounded-md border border-slate-300 bg-slate-900/90 px-1.5 py-0.5 text-[10px] font-medium text-slate-100 shadow-xs">
+                <Maximize2 className="h-2.5 w-2.5 text-sky-400" />
                 Phóng to
               </span>
             </button>
 
             <div className="min-w-0 flex-1 space-y-2 text-xs">
-              <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/60 px-3 py-2">
-                <div className="text-[11px] font-medium text-emerald-700">
+              <div className="rounded-xl border border-sky-400/25 bg-sky-500/10 px-3 py-2">
+                <div className="text-[11px] font-medium text-sky-300">
                   Số tiền mỗi người
                 </div>
-                <div className="mt-0.5 text-base font-bold text-emerald-900 tabular-nums">
+                <div className="mt-0.5 text-base font-bold text-slate-100 tabular-nums">
                   {formatVND(fund.amount_per_person)}
                 </div>
               </div>
@@ -72,34 +72,34 @@ export function StickyQrCard({ fund }: StickyQrCardProps) {
               {(fund.qr_recipient_name ||
                 fund.qr_account_number ||
                 fund.qr_bank_name) && (
-                <div className="space-y-1 rounded-xl border border-slate-200/80 bg-white px-2.5 py-2 text-[11px]">
+                <div className="space-y-1 rounded-xl border border-[#1E2D4A] bg-[#0B1221] px-2.5 py-2 text-[11px]">
                   {fund.qr_recipient_name && (
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-slate-500">Người nhận</span>
-                      <span className="truncate font-medium text-slate-900">
+                      <span className="text-slate-400">Người nhận</span>
+                      <span className="truncate font-medium text-slate-100">
                         {fund.qr_recipient_name}
                       </span>
                     </div>
                   )}
                   {fund.qr_bank_name && (
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-slate-500">Ngân hàng</span>
-                      <span className="truncate font-medium text-slate-900">
+                      <span className="text-slate-400">Ngân hàng</span>
+                      <span className="truncate font-medium text-slate-100">
                         {fund.qr_bank_name}
                       </span>
                     </div>
                   )}
                   {fund.qr_account_number && (
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-slate-500">STK</span>
+                      <span className="text-slate-400">STK</span>
                       <button
                         type="button"
                         onClick={handleCopyAccount}
-                        className="inline-flex items-center gap-1 font-mono font-medium text-slate-900 hover:text-emerald-700 hover:underline"
+                        className="inline-flex items-center gap-1 font-mono font-medium text-slate-100 hover:text-sky-300 hover:underline"
                       >
                         <span>{fund.qr_account_number}</span>
                         {copiedAcc ? (
-                          <Check className="h-3 w-3 text-emerald-600" />
+                          <Check className="h-3 w-3 text-emerald-400" />
                         ) : (
                           <Copy className="h-3 w-3 text-slate-400" />
                         )}
@@ -110,8 +110,8 @@ export function StickyQrCard({ fund }: StickyQrCardProps) {
               )}
 
               {fund.description && (
-                <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-2.5 py-2 text-[11px] text-slate-700">
-                  <span className="font-semibold text-slate-900">
+                <div className="rounded-xl border border-[#1E2D4A] bg-[#0B1221] px-2.5 py-2 text-[11px] text-slate-300">
+                  <span className="font-semibold text-slate-100">
                     Ghi chú CK:{" "}
                   </span>
                   {fund.description}
@@ -122,17 +122,17 @@ export function StickyQrCard({ fund }: StickyQrCardProps) {
                 <button
                   type="button"
                   onClick={() => setZoomOpen(true)}
-                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 transition hover:bg-slate-50 active:scale-[0.98]"
+                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#1E2D4A] bg-[#0B1221] px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-[#16223A] active:scale-[0.98]"
                 >
-                  <Maximize2 className="h-3.5 w-3.5 text-emerald-600" />
+                  <Maximize2 className="h-3.5 w-3.5 text-sky-400" />
                   Xem lớn
                 </button>
                 <a
                   href={fund.qr_image_url}
                   download={`qr-${fund.slug}.png`}
-                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 transition hover:bg-slate-50 active:scale-[0.98]"
+                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#1E2D4A] bg-[#0B1221] px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-[#16223A] active:scale-[0.98]"
                 >
-                  <Download className="h-3.5 w-3.5 text-slate-600" />
+                  <Download className="h-3.5 w-3.5 text-slate-400" />
                   Tải QR
                 </a>
               </div>
@@ -148,7 +148,7 @@ export function StickyQrCard({ fund }: StickyQrCardProps) {
         maxWidthClass="max-w-sm"
       >
         <div className="space-y-3 text-center">
-          <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-slate-50 p-3">
+          <div className="relative overflow-hidden rounded-xl border border-[#1E2D4A] bg-white p-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={fund.qr_image_url}
@@ -156,14 +156,14 @@ export function StickyQrCard({ fund }: StickyQrCardProps) {
               className="mx-auto max-h-80 w-full object-contain"
             />
           </div>
-          <div className="inline-flex items-center gap-2 rounded-full bg-emerald-600 px-3.5 py-1.5 text-sm font-semibold text-white tabular-nums shadow-xs">
+          <div className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-blue-600 to-sky-500 px-3.5 py-1.5 text-sm font-semibold text-white tabular-nums shadow-xs">
             <span>Số tiền:</span>
             <span>{formatVND(fund.amount_per_person)}</span>
           </div>
           {fund.description && (
-            <p className="text-xs text-slate-600">
+            <p className="text-xs text-slate-400">
               Nội dung / ghi chú:{" "}
-              <span className="font-medium text-slate-900">
+              <span className="font-medium text-slate-100">
                 {fund.description}
               </span>
             </p>

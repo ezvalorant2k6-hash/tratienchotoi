@@ -3,7 +3,12 @@ import type { BillVerificationResult, QrMetadata } from "@/types/fund";
 
 const MODEL_NAME = "gemini-4-hydrogen";
 
+export function isAiVerificationEnabled(): boolean {
+  return process.env.ENABLE_AI_VERIFICATION === "true";
+}
+
 function getGeminiClient(): GoogleGenAI | null {
+  if (!isAiVerificationEnabled()) return null;
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) return null;
   return new GoogleGenAI({ apiKey, apiVersion: "v1beta" });
@@ -122,6 +127,19 @@ export interface VerifyPaymentProofInput {
 export async function verifyPaymentProof(
   input: VerifyPaymentProofInput
 ): Promise<BillVerificationResult> {
+  // Khi tạm tắt AI, bỏ qua bước phân tích ảnh để phản hồi tức thì cho người nộp.
+  if (!isAiVerificationEnabled()) {
+    return {
+      isPaymentReceipt: true,
+      extractedAmount: input.expectedAmount,
+      extractedRecipient: null,
+      matchesRecipient: true,
+      matchesAmount: true,
+      status: "verified",
+      note: "",
+    };
+  }
+
   const ai = getGeminiClient();
   if (!ai) {
     return {

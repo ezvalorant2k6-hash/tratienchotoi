@@ -5,12 +5,12 @@
 }
 
 :root {
-  color-scheme: light;
+  color-scheme: dark;
 }
 
 body {
-  background-color: #f8fafc;
-  color: #0f172a;
+  background-color: #070d19;
+  color: #f1f5f9;
 }
 
 .tabular-nums {
@@ -18,8 +18,8 @@ body {
 }
 
 .bg-dot-pattern {
-  background-image: radial-gradient(rgba(15, 23, 42, 0.06) 1px, transparent 1px);
-  background-size: 20px 20px;
+  background-image: radial-gradient(rgba(148, 163, 184, 0.1) 1px, transparent 1px);
+  background-size: 22px 22px;
 }
 
 @keyframes shimmer {

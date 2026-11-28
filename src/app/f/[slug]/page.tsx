@@ -21,17 +21,17 @@ export default async function PublicFundPage({
 
   if (!fund) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-[#FAFAFA] px-4 text-center">
-        <div className="max-w-sm rounded-xl border border-[#E5E7EB] bg-white p-6 space-y-3">
-          <h1 className="text-base font-semibold text-[#111111]">
+      <div className="flex min-h-screen flex-col items-center justify-center bg-[#070D19] px-4 text-center">
+        <div className="max-w-sm rounded-2xl border border-[#1E2D4A] bg-[#0F172A] p-6 space-y-3 shadow-lg">
+          <h1 className="text-base font-semibold text-slate-100">
             Không tìm thấy đợt thu tiền
           </h1>
-          <p className="text-xs text-[#6B7280]">
+          <p className="text-xs text-slate-400">
             Đường link có thể bị sai hoặc đợt thu không tồn tại.
           </p>
           <Link
             href="/"
-            className="inline-flex items-center rounded-lg bg-[#111111] px-4 py-2 text-xs font-medium text-white hover:bg-[#262626]"
+            className="inline-flex items-center rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 px-4 py-2 text-xs font-medium text-white hover:from-blue-500 hover:to-sky-400"
           >
             Về trang chủ tratienchotoi.vn
           </Link>

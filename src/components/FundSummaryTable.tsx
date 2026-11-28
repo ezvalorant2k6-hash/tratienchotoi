@@ -16,22 +16,22 @@ interface FundSummaryTableProps {
 export function StatusBadge({ status }: { status: AiStatus }) {
   if (status === "verified") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+      <span className="inline-flex items-center gap-1 rounded-md border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[11px] font-medium text-sky-300">
         <CheckCircle2 className="h-3 w-3" />
-        AI đã duyệt
+        Đã gửi bill
       </span>
     );
   }
   if (status === "manual_verified") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+      <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
         <CheckCircle2 className="h-3 w-3" />
-        Đã duyệt
+        Đã đối chiếu
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
+    <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-300">
       <AlertTriangle className="h-3 w-3" />
       Cần kiểm tra
     </span>
@@ -65,26 +65,26 @@ export function FundSummaryTable({
   return (
     <div className="space-y-4">
       {/* Screenshot-friendly Paid List */}
-      <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 px-4 py-3">
+      <section className="overflow-hidden rounded-2xl border border-[#1E2D4A] bg-[#0F172A]/95 shadow-lg shadow-black/25">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1E2D4A] px-4 py-3">
           <div className="flex items-center gap-2">
             <h2
               id={tableHeadingId}
-              className="text-sm font-semibold text-slate-900"
+              className="text-sm font-semibold text-slate-100"
             >
               Danh sách đã nộp
             </h2>
-            <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-xs font-semibold text-emerald-700 tabular-nums">
+            <span className="rounded-full border border-sky-400/30 bg-sky-500/10 px-2.5 py-0.5 text-xs font-semibold text-sky-300 tabular-nums">
               {submissions.length} người
             </span>
           </div>
-          <span className="text-[11px] text-slate-500">
+          <span className="text-[11px] text-slate-400">
             Xếp A–Z theo tên cuối
           </span>
         </div>
 
         {submissions.length === 0 ? (
-          <div className="px-4 py-10 text-center text-sm text-slate-500">
+          <div className="px-4 py-10 text-center text-sm text-slate-400">
             Chưa có ai nộp tiền. Hãy là người đầu tiên xác nhận ở biểu mẫu phía trên.
           </div>
         ) : (
@@ -96,7 +96,7 @@ export function FundSummaryTable({
           >
             <table className="w-full border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-slate-200/80 bg-slate-50/80 text-[11px] font-medium uppercase tracking-wider text-slate-500">
+                <tr className="border-b border-[#1E2D4A] bg-[#0B1221] text-[11px] font-medium uppercase tracking-wider text-slate-400">
                   <th scope="col" className="w-10 px-4 py-2.5 tabular-nums">
                     #
                   </th>
@@ -107,14 +107,14 @@ export function FundSummaryTable({
                     Đã nộp
                   </th>
                   <th scope="col" className="px-4 py-2.5">
-                    Kiểm duyệt
+                    Trạng thái
                   </th>
                   <th scope="col" className="px-4 py-2.5 text-right">
                     Thời gian
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-[#1E2D4A]/70">
                 {submissions.map((sub, idx) => {
                   const isHighlighted = highlightSubmissionId === sub.id;
                   return (
@@ -122,30 +122,30 @@ export function FundSummaryTable({
                       key={sub.id}
                       className={`transition-colors duration-500 ${
                         isHighlighted
-                          ? "bg-emerald-50/90"
-                          : "hover:bg-slate-50/70"
+                          ? "bg-sky-500/15"
+                          : "hover:bg-[#16223A]/60"
                       }`}
                     >
-                      <td className="px-4 py-2.5 text-xs text-slate-500 tabular-nums">
+                      <td className="px-4 py-2.5 text-xs text-slate-400 tabular-nums">
                         {idx + 1}
                       </td>
-                      <td className="px-4 py-2.5 font-medium text-slate-900">
+                      <td className="px-4 py-2.5 font-medium text-slate-100">
                         <span className="inline-flex items-center gap-1.5">
                           <span>{sub.payer_name}</span>
                           {isHighlighted && (
-                            <span className="rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                            <span className="rounded bg-sky-500 px-1.5 py-0.5 text-[10px] font-semibold text-slate-950">
                               Mới nộp
                             </span>
                           )}
                         </span>
                       </td>
-                      <td className="px-4 py-2.5 text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+                      <td className="px-4 py-2.5 text-right font-semibold text-slate-100 tabular-nums whitespace-nowrap">
                         {formatVND(sub.amount_paid)}
                       </td>
                       <td className="px-4 py-2.5 whitespace-nowrap">
                         <StatusBadge status={sub.ai_status} />
                       </td>
-                      <td className="px-4 py-2.5 text-right text-xs text-slate-500 tabular-nums whitespace-nowrap">
+                      <td className="px-4 py-2.5 text-right text-xs text-slate-400 tabular-nums whitespace-nowrap">
                         {formatElapsedSinceCreation(
                           sub.submitted_after_seconds
                         )}
@@ -159,16 +159,16 @@ export function FundSummaryTable({
         )}
       </section>
 
-      {/* Unpaid list (shown when organizer supplied expected members) */}
+      {/* Unpaid list */}
       {expectedCount > 0 && (
-        <section className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+        <section className="rounded-2xl border border-[#1E2D4A] bg-[#0F172A]/95 p-4 shadow-lg shadow-black/25">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#1E2D4A]">
             <div className="flex items-center gap-2">
-              <Users className="h-4 w-4 text-slate-500" />
-              <h3 className="text-sm font-semibold text-slate-900">
+              <Users className="h-4 w-4 text-sky-400" />
+              <h3 className="text-sm font-semibold text-slate-100">
                 Chưa nộp
               </h3>
-              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700 tabular-nums">
+              <span className="rounded-full bg-[#0B1221] border border-[#1E2D4A] px-2 py-0.5 text-xs font-medium text-slate-300 tabular-nums">
                 {unpaidMembers.length}
               </span>
             </div>
@@ -177,16 +177,16 @@ export function FundSummaryTable({
               <button
                 type="button"
                 onClick={handleCopyUnpaid}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 transition hover:bg-slate-50 active:scale-[0.98]"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#1E2D4A] bg-[#0B1221] px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-[#16223A] active:scale-[0.98]"
               >
                 {copiedUnpaid ? (
                   <>
-                    <Check className="h-3.5 w-3.5 text-emerald-600" />
+                    <Check className="h-3.5 w-3.5 text-emerald-400" />
                     <span>Đã copy danh sách</span>
                   </>
                 ) : (
                   <>
-                    <Copy className="h-3.5 w-3.5 text-slate-500" />
+                    <Copy className="h-3.5 w-3.5 text-slate-400" />
                     <span>Copy danh sách chưa nộp</span>
                   </>
                 )}
@@ -195,7 +195,7 @@ export function FundSummaryTable({
           </div>
 
           {unpaidMembers.length === 0 ? (
-            <p className="pt-3 text-xs font-medium text-emerald-700">
+            <p className="pt-3 text-xs font-medium text-emerald-400">
               🎉 Tất cả thành viên trong danh sách đều đã nộp đủ.
             </p>
           ) : (
@@ -203,7 +203,7 @@ export function FundSummaryTable({
               {unpaidMembers.map((name) => (
                 <span
                   key={name}
-                  className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-700"
+                  className="inline-flex items-center rounded-lg border border-[#1E2D4A] bg-[#0B1221] px-2.5 py-1 text-xs text-slate-300"
                 >
                   {name}
                 </span>

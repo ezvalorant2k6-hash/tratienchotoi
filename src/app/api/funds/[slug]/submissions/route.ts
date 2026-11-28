@@ -96,7 +96,7 @@ export async function POST(
       proofBuffer,
       proofMimeType: mimeType,
       ai_status: verification.status,
-      ai_note: verification.note,
+      ai_note: verification.note?.trim() ? verification.note.trim() : null,
       ai_extracted_amount: verification.extractedAmount,
       ai_extracted_recipient: verification.extractedRecipient,
       submitted_after_seconds: submittedAfterSeconds,

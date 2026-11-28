@@ -10,9 +10,9 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "tratienchotoi.vn — Trợ lý thu quỹ nhóm gọn nhẹ, lịch sự",
+  title: "tratienchotoi.vn — Trợ lý thu quỹ nhóm gọn nhẹ",
   description:
-    "Trợ lý thu quỹ nhóm lịch sự: tạo link kèm mã QR cố định số tiền, AI tự động kiểm tra bill và tổng hợp danh sách minh bạch.",
+    "Tạo link thu quỹ nhóm kèm mã QR cố định số tiền và bảng tổng hợp tự động xếp A-Z theo tên — gọn nhẹ, lịch sự, minh bạch.",
 };
 
 export default function RootLayout({
@@ -21,8 +21,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="vi" className={inter.variable}>
-      <body className="min-h-screen bg-[#F8FAFC] text-[#0F172A] antialiased selection:bg-emerald-600 selection:text-white font-sans">
+    <html lang="vi" className={`${inter.variable} dark`}>
+      <body className="min-h-screen bg-[#070D19] text-slate-100 antialiased selection:bg-sky-500 selection:text-slate-950 font-sans">
         {children}
         <Analytics />
       </body>

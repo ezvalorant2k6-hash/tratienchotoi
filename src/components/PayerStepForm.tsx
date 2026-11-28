@@ -17,6 +17,7 @@ import {
   Sparkles,
   Upload,
 } from "lucide-react";
+import { compressImageFile } from "@/lib/image-compress";
 import { formatElapsedSinceCreation, formatVND } from "@/lib/vietnamese";
 import type { PublicSubmission } from "@/types/fund";
 
@@ -36,24 +37,24 @@ function getSpeedAchievement(seconds: number): {
   if (seconds < 300) {
     return {
       label: "⚡ Nộp siêu tốc",
-      className: "border-amber-200 bg-amber-50 text-amber-800",
+      className: "border-amber-400/30 bg-amber-500/10 text-amber-300",
     };
   }
   if (seconds < 3600) {
     return {
       label: "🚀 Nhanh như chớp",
-      className: "border-sky-200 bg-sky-50 text-sky-800",
+      className: "border-sky-400/30 bg-sky-500/10 text-sky-300",
     };
   }
   if (seconds < 86400) {
     return {
       label: "✨ Đúng hẹn chuẩn chỉnh",
-      className: "border-emerald-200 bg-emerald-50 text-emerald-800",
+      className: "border-emerald-400/30 bg-emerald-500/10 text-emerald-300",
     };
   }
   return {
-    label: "🙌 Đã hoàn thành",
-    className: "border-slate-200 bg-slate-100 text-slate-700",
+    label: "🐾 Đã hoàn thành",
+    className: "border-slate-600/50 bg-slate-800/70 text-slate-300",
   };
 }
 
@@ -83,7 +84,7 @@ export function PayerStepForm({
   const fileInputId = useId();
 
   const fireCelebration = useCallback(() => {
-    const colors = ["#10B981", "#14B8A6", "#F59E0B", "#38BDF8"];
+    const colors = ["#38BDF8", "#3B82F6", "#818CF8", "#34D399"];
     confetti({
       particleCount: 55,
       angle: 60,
@@ -135,7 +136,6 @@ export function PayerStepForm({
     setProofPreview(URL.createObjectURL(file));
   };
 
-  // Support Ctrl+V image paste on Step 2
   useEffect(() => {
     if (step !== 2) return;
     const handlePaste = (e: ClipboardEvent) => {
@@ -192,9 +192,14 @@ export function PayerStepForm({
     setError(null);
 
     try {
+      const compressedProof = await compressImageFile(proofFile, {
+        maxDimension: 1280,
+        quality: 0.78,
+      });
+
       const body = new FormData();
       body.append("payerName", payerName.trim());
-      body.append("proofFile", proofFile);
+      body.append("proofFile", compressedProof);
 
       const res = await fetch(`/api/funds/${slug}/submissions`, {
         method: "POST",
@@ -252,59 +257,59 @@ export function PayerStepForm({
   return (
     <section
       aria-label="Biểu mẫu xác nhận nộp tiền"
-      className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm"
+      className="rounded-2xl border border-[#1E2D4A] bg-[#0F172A]/95 p-5 shadow-lg shadow-black/25"
     >
       {/* Progress indicator */}
       <nav aria-label="Các bước nộp tiền" className="mb-5">
-        <div className="flex items-center justify-between text-xs text-slate-500">
+        <div className="flex items-center justify-between text-xs text-slate-400">
           <ol className="flex items-center gap-2">
             <li
               aria-current={step === 1 ? "step" : undefined}
               className={`inline-flex items-center gap-1.5 font-medium ${
-                step === 1 ? "text-slate-900" : "text-slate-500"
+                step === 1 ? "text-slate-100" : "text-slate-400"
               }`}
             >
               <span
                 className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px] tabular-nums ${
                   step >= 1
-                    ? "bg-emerald-600 text-white"
-                    : "border border-slate-300 text-slate-500"
+                    ? "bg-blue-600 text-white"
+                    : "border border-slate-700 text-slate-400"
                 }`}
               >
                 1
               </span>
               <span>Nhập tên</span>
             </li>
-            <span className="text-slate-300">/</span>
+            <span className="text-slate-600">/</span>
             <li
               aria-current={step === 2 ? "step" : undefined}
               className={`inline-flex items-center gap-1.5 font-medium ${
-                step === 2 ? "text-slate-900" : "text-slate-500"
+                step === 2 ? "text-slate-100" : "text-slate-400"
               }`}
             >
               <span
                 className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px] tabular-nums ${
                   step >= 2
-                    ? "bg-emerald-600 text-white"
-                    : "border border-slate-300 text-slate-500"
+                    ? "bg-blue-600 text-white"
+                    : "border border-slate-700 text-slate-400"
                 }`}
               >
                 2
               </span>
               <span>Gửi ảnh bill</span>
             </li>
-            <span className="text-slate-300">/</span>
+            <span className="text-slate-600">/</span>
             <li
               aria-current={step === 3 ? "step" : undefined}
               className={`inline-flex items-center gap-1.5 font-medium ${
-                step === 3 ? "text-emerald-700" : "text-slate-500"
+                step === 3 ? "text-sky-300" : "text-slate-400"
               }`}
             >
               <span
                 className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px] tabular-nums ${
                   step === 3
-                    ? "bg-emerald-600 text-white"
-                    : "border border-slate-300 text-slate-500"
+                    ? "bg-sky-500 text-slate-950 font-semibold"
+                    : "border border-slate-700 text-slate-400"
                 }`}
               >
                 3
@@ -312,13 +317,13 @@ export function PayerStepForm({
               <span>Hoàn tất</span>
             </li>
           </ol>
-          <span className="text-[11px] font-medium tabular-nums text-slate-500">
+          <span className="text-[11px] font-medium tabular-nums text-slate-400">
             Bước {step}/3
           </span>
         </div>
-        <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+        <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[#0B1221]">
           <motion.div
-            className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-500"
+            className="h-full rounded-full bg-gradient-to-r from-blue-500 to-sky-400"
             initial={false}
             animate={{ width: `${(step / 3) * 100}%` }}
             transition={{ duration: 0.3, ease: "easeOut" }}
@@ -330,7 +335,7 @@ export function PayerStepForm({
         <div
           role="alert"
           aria-live="polite"
-          className="mb-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700"
+          className="mb-4 flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-300"
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{error}</span>
@@ -353,9 +358,9 @@ export function PayerStepForm({
               <div>
                 <label
                   htmlFor={nameInputId}
-                  className="block text-sm font-medium text-slate-900"
+                  className="block text-sm font-medium text-slate-200"
                 >
-                  Họ và tên của bạn <span className="text-red-600">*</span>
+                  Họ và tên của bạn <span className="text-rose-400">*</span>
                 </label>
                 <input
                   ref={nameInputRef}
@@ -379,16 +384,16 @@ export function PayerStepForm({
                   }}
                   aria-describedby={nameHelpId}
                   placeholder="VD: Nguyễn Văn An"
-                  className="mt-2 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-400 transition focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                  className="mt-2 block w-full rounded-xl border border-[#1E2D4A] bg-[#0B1221] px-3.5 py-2.5 text-base text-slate-100 placeholder:text-slate-500 transition focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
                 />
-                <p id={nameHelpId} className="mt-1.5 text-xs text-slate-500">
+                <p id={nameHelpId} className="mt-1.5 text-xs text-slate-400">
                   Lưu ý: Nên ghi đầy đủ họ tên hoặc tên dễ phân biệt với người thu. Danh sách tự động xếp A–Z theo tên cuối.
                 </p>
               </div>
 
               {unpaidSuggestions.length > 0 && (
                 <div className="space-y-1.5">
-                  <div className="text-xs font-medium text-slate-500">
+                  <div className="text-xs font-medium text-slate-400">
                     Chọn nhanh tên chưa nộp:
                   </div>
                   <div className="flex flex-wrap gap-1.5">
@@ -405,8 +410,8 @@ export function PayerStepForm({
                           }}
                           className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition active:scale-[0.97] ${
                             active
-                              ? "border-emerald-600 bg-emerald-600 text-white shadow-xs"
-                              : "border-slate-200 bg-slate-50 text-slate-700 hover:border-emerald-300 hover:bg-emerald-50/60"
+                              ? "border-sky-400 bg-sky-500 text-slate-950 font-semibold shadow-xs"
+                              : "border-[#1E2D4A] bg-[#0B1221] text-slate-300 hover:border-sky-400/50 hover:bg-[#16223A]"
                           }`}
                         >
                           {name}
@@ -421,7 +426,7 @@ export function PayerStepForm({
                 <button
                   type="button"
                   onClick={goToStep2}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-5 py-2.5 text-sm font-medium text-white shadow-xs transition hover:from-emerald-700 hover:to-teal-700 active:scale-[0.98]"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-blue-950/50 transition hover:from-blue-500 hover:to-sky-400 active:scale-[0.98]"
                 >
                   <span>Tiếp theo</span>
                   <ArrowRight className="h-4 w-4" />
@@ -445,19 +450,19 @@ export function PayerStepForm({
                 <h3
                   ref={step2HeadingRef}
                   tabIndex={-1}
-                  className="text-sm font-medium text-slate-900 outline-none"
+                  className="text-sm font-medium text-slate-100 outline-none"
                 >
                   Tải ảnh minh chứng đã chuyển{" "}
-                  <span className="font-semibold text-emerald-700 tabular-nums">
+                  <span className="font-semibold text-sky-300 tabular-nums">
                     {formatVND(amountPerPerson)}
                   </span>
                 </h3>
-                <p className="mt-1 text-xs text-slate-500">
+                <p className="mt-1 text-xs text-slate-400">
                   Người nộp:{" "}
-                  <span className="font-semibold text-slate-900">
+                  <span className="font-semibold text-slate-100">
                     {payerName}
                   </span>
-                  . Ảnh chỉ hiển thị riêng cho người thu, AI sẽ tự kiểm tra số tiền và đối chiếu người nhận.
+                  . Ảnh chỉ hiển thị riêng cho người thu để đối chiếu.
                 </p>
               </div>
 
@@ -475,8 +480,8 @@ export function PayerStepForm({
                 }}
                 className={`relative rounded-xl border-2 border-dashed p-5 text-center transition ${
                   isDragging
-                    ? "border-emerald-500 bg-emerald-50/70"
-                    : "border-slate-300 bg-slate-50/60 hover:border-emerald-400"
+                    ? "border-sky-400 bg-sky-500/10"
+                    : "border-[#2A3B5E] bg-[#0B1221]/80 hover:border-sky-400/60"
                 }`}
               >
                 <input
@@ -495,12 +500,12 @@ export function PayerStepForm({
                     <img
                       src={proofPreview}
                       alt="Xem trước ảnh minh chứng"
-                      className="mx-auto max-h-64 rounded-lg border border-slate-200 object-contain bg-white"
+                      className="mx-auto max-h-64 rounded-lg border border-[#1E2D4A] bg-[#070D19] object-contain"
                     />
                     <div className="flex items-center justify-center gap-2">
                       <label
                         htmlFor={fileInputId}
-                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50"
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#1E2D4A] bg-[#0F172A] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-[#16223A]"
                       >
                         <Upload className="h-3.5 w-3.5" />
                         Chọn ảnh khác
@@ -512,13 +517,13 @@ export function PayerStepForm({
                     htmlFor={fileInputId}
                     className="flex cursor-pointer flex-col items-center justify-center gap-2 py-4"
                   >
-                    <div className="flex h-11 w-11 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50 text-emerald-600">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-full border border-sky-400/30 bg-sky-500/10 text-sky-400">
                       <ImagePlus className="h-5 w-5" />
                     </div>
-                    <div className="text-sm font-medium text-slate-900">
+                    <div className="text-sm font-medium text-slate-100">
                       Bấm để chọn ảnh chụp màn hình bill
                     </div>
-                    <div className="text-xs text-slate-500">
+                    <div className="text-xs text-slate-400">
                       Hỗ trợ kéo thả hoặc dán trực tiếp (Ctrl+V) · Tối đa 10MB
                     </div>
                   </label>
@@ -530,7 +535,7 @@ export function PayerStepForm({
                   type="button"
                   onClick={goBackToStep1}
                   disabled={submitting}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-800 transition hover:bg-slate-50 disabled:opacity-50"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#1E2D4A] bg-[#0B1221] px-3.5 py-2 text-sm font-medium text-slate-200 transition hover:bg-[#16223A] disabled:opacity-50"
                 >
                   <ArrowLeft className="h-4 w-4" />
                   <span>Quay lại</span>
@@ -539,12 +544,12 @@ export function PayerStepForm({
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-5 py-2.5 text-sm font-medium text-white shadow-xs transition hover:from-emerald-700 hover:to-teal-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-blue-950/50 transition hover:from-blue-500 hover:to-sky-400 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {submitting ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>AI đang kiểm tra bill...</span>
+                      <span>Đang gửi minh chứng...</span>
                     </>
                   ) : (
                     <>
@@ -571,28 +576,28 @@ export function PayerStepForm({
               <div
                 role="status"
                 aria-live="polite"
-                className="relative overflow-hidden rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 via-white to-teal-50/70 p-5"
+                className="relative overflow-hidden rounded-2xl border border-sky-400/30 bg-gradient-to-br from-[#0B1221] via-[#0F172A] to-[#13223F] p-5"
               >
                 <div className="flex flex-col items-start gap-3.5 sm:flex-row sm:items-center">
                   <motion.div
-                    initial={{ scale: 0.5, rotate: -12 }}
+                    initial={{ scale: 0.5, rotate: -10 }}
                     animate={{ scale: 1, rotate: 0 }}
                     transition={{
                       type: "spring",
                       stiffness: 320,
                       damping: 18,
                     }}
-                    className="relative flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-emerald-200/80 bg-white p-1 shadow-xs"
+                    className="relative h-14 w-14 shrink-0 overflow-hidden rounded-2xl border border-sky-400/40 bg-[#0B1221] shadow-md"
                   >
                     <Image
-                      src="/mascot-chibi.png"
-                      alt="Trợ lý chúc mừng bạn"
+                      src="/mascot-cat.png"
+                      alt="Mèo chibi chúc mừng"
                       width={56}
                       height={56}
-                      className="h-full w-full select-none object-contain mix-blend-multiply"
+                      className="h-full w-full object-cover"
                     />
-                    <span className="absolute -right-1.5 -bottom-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-xs">
-                      <PartyPopper className="h-3.5 w-3.5" />
+                    <span className="absolute -right-0.5 -bottom-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-sky-500 text-slate-950 shadow-xs">
+                      <PartyPopper className="h-3 w-3" />
                     </span>
                   </motion.div>
 
@@ -600,25 +605,17 @@ export function PayerStepForm({
                     <h3
                       ref={step3HeadingRef}
                       tabIndex={-1}
-                      className="text-base font-semibold text-slate-900 outline-none"
+                      className="text-base font-semibold text-slate-100 outline-none"
                     >
                       Chúc mừng {submittedRecord.payer_name}! Bạn đã hoàn thành đóng quỹ.
                     </h3>
                     <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-white px-2.5 py-0.5 font-semibold text-emerald-700 tabular-nums">
+                      <span className="inline-flex items-center gap-1 rounded-md border border-sky-400/30 bg-sky-500/10 px-2.5 py-0.5 font-semibold text-sky-300 tabular-nums">
                         {formatVND(submittedRecord.amount_paid)}
                       </span>
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium ${
-                          submittedRecord.ai_status === "verified"
-                            ? "border border-emerald-200 bg-emerald-100/70 text-emerald-800"
-                            : "border border-amber-200 bg-amber-50 text-amber-800"
-                        }`}
-                      >
+                      <span className="inline-flex items-center gap-1 rounded-md border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 font-medium text-emerald-300">
                         <CheckCircle2 className="h-3 w-3" />
-                        {submittedRecord.ai_status === "verified"
-                          ? "AI đã duyệt"
-                          : "Cần người thu kiểm tra"}
+                        Đã ghi nhận
                       </span>
                       {achievement && (
                         <span
@@ -627,8 +624,8 @@ export function PayerStepForm({
                           {achievement.label}
                         </span>
                       )}
-                      <span className="inline-flex items-center gap-1 text-slate-600 tabular-nums">
-                        <Clock className="h-3.5 w-3.5 text-slate-400" />
+                      <span className="inline-flex items-center gap-1 text-slate-400 tabular-nums">
+                        <Clock className="h-3.5 w-3.5 text-slate-500" />
                         Nộp{" "}
                         {formatElapsedSinceCreation(
                           submittedRecord.submitted_after_seconds
@@ -637,8 +634,8 @@ export function PayerStepForm({
                       </span>
                     </div>
                     {submittedRecord.ai_note && (
-                      <p className="text-xs text-slate-600">
-                        Ghi chú AI: {submittedRecord.ai_note}
+                      <p className="text-xs text-slate-400">
+                        Ghi chú: {submittedRecord.ai_note}
                       </p>
                     )}
                   </div>
@@ -649,7 +646,7 @@ export function PayerStepForm({
                 <button
                   type="button"
                   onClick={fireCelebration}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs font-medium text-emerald-700 transition hover:bg-emerald-100/70 active:scale-[0.98]"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-sky-400/30 bg-sky-500/10 px-3 py-2 text-xs font-medium text-sky-300 transition hover:bg-sky-500/20 active:scale-[0.98]"
                 >
                   <PartyPopper className="h-3.5 w-3.5" />
                   Bắn pháo giấy lại
@@ -657,7 +654,7 @@ export function PayerStepForm({
                 <button
                   type="button"
                   onClick={handleReset}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-800 transition hover:bg-slate-50 active:scale-[0.98]"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#1E2D4A] bg-[#0B1221] px-3.5 py-2 text-xs font-medium text-slate-200 transition hover:bg-[#16223A] active:scale-[0.98]"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   Nộp hộ cho người khác

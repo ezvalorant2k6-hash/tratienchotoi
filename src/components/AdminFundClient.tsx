@@ -1,8 +1,10 @@
 "use client";
 
 import { useId, useMemo, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import {
+  Calendar,
   Check,
   CheckCircle2,
   Copy,
@@ -22,6 +24,7 @@ import {
 } from "@/lib/retention";
 import {
   computeUnpaidMembers,
+  formatDateTimeVN,
   formatElapsedSinceCreation,
   formatVND,
   sortByVietnameseLastName,
@@ -192,22 +195,31 @@ export function AdminFundClient({
   const publicUrl = `${origin}/f/${fund.slug}`;
   const adminUrl = `${origin}/f/${fund.slug}/admin?token=${adminToken}`;
 
+  const createdAtLabel = useMemo(
+    () => formatDateTimeVN(fund.created_at),
+    [fund.created_at]
+  );
+
   return (
-    <div className="min-h-screen bg-[#F8FAFC] bg-dot-pattern">
-      <header className="border-b border-slate-200/80 bg-white/90 backdrop-blur-sm">
+    <div className="min-h-screen bg-[#070D19] bg-dot-pattern">
+      <header className="border-b border-[#1E2D4A] bg-[#0B1221]/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
             <Link
               href="/"
-              className="flex items-center gap-2 text-sm font-semibold tracking-tight text-slate-900"
+              className="flex items-center gap-2 text-sm font-semibold tracking-tight text-slate-100"
             >
-              <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-emerald-500 to-teal-600 text-xs font-bold text-white shadow-xs">
-                ₫
-              </span>
+              <Image
+                src="/mascot-cat.png"
+                alt="tratienchotoi.vn"
+                width={28}
+                height={28}
+                className="h-7 w-7 rounded-lg border border-sky-400/30 object-cover shadow-xs"
+              />
               <span>tratienchotoi.vn</span>
             </Link>
-            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
-              <Lock className="h-3 w-3 text-emerald-600" />
+            <span className="inline-flex items-center gap-1 rounded-full border border-sky-400/30 bg-sky-500/10 px-2.5 py-0.5 text-[11px] font-medium text-sky-300">
+              <Lock className="h-3 w-3 text-sky-400" />
               Quản trị người thu
             </span>
           </div>
@@ -215,7 +227,7 @@ export function AdminFundClient({
           <div className="flex items-center gap-2">
             <Link
               href={`/f/${fund.slug}`}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#1E2D4A] bg-[#0F172A] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-[#16223A]"
             >
               <span>Trang công khai</span>
               <ExternalLink className="h-3 w-3" />
@@ -224,7 +236,7 @@ export function AdminFundClient({
               type="button"
               onClick={handleRefresh}
               disabled={refreshing}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#1E2D4A] bg-[#0F172A] px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:bg-[#16223A] hover:text-white"
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
@@ -237,13 +249,21 @@ export function AdminFundClient({
 
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8 space-y-6">
         {/* Top Summary + Share Links */}
-        <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-4">
+        <section className="rounded-2xl border border-[#1E2D4A] bg-[#0F172A]/95 p-5 shadow-lg shadow-black/25 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-                {fund.title}
-              </h1>
-              <p className="mt-1 text-xs text-slate-500 tabular-nums">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-xl font-semibold tracking-tight text-slate-100">
+                  {fund.title}
+                </h1>
+                {createdAtLabel && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#1E2D4A] bg-[#0B1221] px-2.5 py-0.5 text-[11px] text-slate-400 tabular-nums">
+                    <Calendar className="h-3 w-3 text-sky-400" />
+                    Tạo lúc {createdAtLabel}
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-slate-400 tabular-nums">
                 Mức thu: {formatVND(fund.amount_per_person)} / người · Mục tiêu{" "}
                 {fund.target_people} người ({formatVND(targetTotal)})
               </p>
@@ -253,7 +273,7 @@ export function AdminFundClient({
               <button
                 type="button"
                 onClick={() => copyText("public", publicUrl)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 px-3 py-1.5 text-xs font-medium text-white shadow-xs transition hover:from-emerald-700 hover:to-teal-700 active:scale-[0.98]"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-blue-600 to-sky-500 px-3 py-1.5 text-xs font-medium text-white shadow-xs transition hover:from-blue-500 hover:to-sky-400 active:scale-[0.98]"
               >
                 {copiedKey === "public" ? (
                   <>
@@ -270,16 +290,16 @@ export function AdminFundClient({
               <button
                 type="button"
                 onClick={() => copyText("admin", adminUrl)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#1E2D4A] bg-[#0B1221] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-[#16223A]"
               >
                 {copiedKey === "admin" ? (
                   <>
-                    <Check className="h-3.5 w-3.5 text-emerald-600" />
+                    <Check className="h-3.5 w-3.5 text-emerald-400" />
                     <span>Đã copy link quản trị</span>
                   </>
                 ) : (
                   <>
-                    <Lock className="h-3.5 w-3.5 text-slate-500" />
+                    <Lock className="h-3.5 w-3.5 text-slate-400" />
                     <span>Copy link quản trị</span>
                   </>
                 )}
@@ -288,48 +308,48 @@ export function AdminFundClient({
           </div>
 
           <div className="grid gap-3 sm:grid-cols-3">
-            <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/50 p-3">
-              <div className="text-[11px] font-medium text-emerald-800">Đã thu được</div>
-              <div className="mt-1 text-lg font-bold text-emerald-900 tabular-nums">
+            <div className="rounded-xl border border-sky-400/30 bg-sky-500/10 p-3">
+              <div className="text-[11px] font-medium text-sky-300">Đã thu được</div>
+              <div className="mt-1 text-lg font-bold text-slate-100 tabular-nums">
                 {formatVND(totalCollected)}
               </div>
-              <div className="mt-0.5 text-[11px] text-emerald-700 tabular-nums">
+              <div className="mt-0.5 text-[11px] text-sky-300/80 tabular-nums">
                 {progressPercent}% mục tiêu ({formatVND(targetTotal)})
               </div>
             </div>
-            <div className="rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] p-3">
-              <div className="text-[11px] text-[#6B7280]">Số người đã nộp</div>
-              <div className="mt-1 text-lg font-semibold text-[#111111] tabular-nums">
+            <div className="rounded-xl border border-[#1E2D4A] bg-[#0B1221] p-3">
+              <div className="text-[11px] text-slate-400">Số người đã nộp</div>
+              <div className="mt-1 text-lg font-semibold text-slate-100 tabular-nums">
                 {sortedSubmissions.length} / {fund.target_people}
               </div>
-              <div className="mt-0.5 text-[11px] text-[#6B7280]">
+              <div className="mt-0.5 text-[11px] text-slate-400">
                 Tự xếp A–Z theo tên cuối
               </div>
             </div>
-            <div className="rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] p-3">
-              <div className="text-[11px] text-[#6B7280]">Cần kiểm tra tay</div>
+            <div className="rounded-xl border border-[#1E2D4A] bg-[#0B1221] p-3">
+              <div className="text-[11px] text-slate-400">Cần kiểm tra tay</div>
               <div
                 className={`mt-1 text-lg font-semibold tabular-nums ${
-                  needsReviewCount > 0 ? "text-[#D97706]" : "text-[#16A34A]"
+                  needsReviewCount > 0 ? "text-amber-300" : "text-emerald-300"
                 }`}
               >
                 {needsReviewCount} lượt nộp
               </div>
-              <div className="mt-0.5 text-[11px] text-[#6B7280]">
+              <div className="mt-0.5 text-[11px] text-slate-400">
                 {needsReviewCount > 0
                   ? "Bấm vào ảnh bill để đối chiếu"
-                  : "Tất cả bill đều hợp lệ"}
+                  : "Tất cả bill đều đã ghi nhận"}
               </div>
             </div>
           </div>
 
-          <div className="flex items-start gap-2 rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-2.5 text-xs text-[#4B5563]">
-            <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#6B7280]" />
+          <div className="flex items-start gap-2 rounded-xl border border-[#1E2D4A] bg-[#0B1221] px-3 py-2.5 text-xs text-slate-400">
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" />
             <span>
               {isProofExpired(fund.created_at) ? (
                 <>
                   Ảnh minh chứng của đợt thu này đã{" "}
-                  <span className="font-medium text-[#111111]">
+                  <span className="font-medium text-slate-200">
                     tự động xóa sau {PROOF_RETENTION_DAYS} ngày
                   </span>{" "}
                   kể từ lúc tạo link để tiết kiệm dung lượng. Danh sách tên và số tiền đã nộp vẫn được giữ nguyên.
@@ -337,11 +357,11 @@ export function AdminFundClient({
               ) : (
                 <>
                   Lưu ý lưu trữ: Hệ thống tự động xóa ảnh minh chứng sau{" "}
-                  <span className="font-medium text-[#111111]">
+                  <span className="font-medium text-slate-200">
                     {PROOF_RETENTION_DAYS} ngày
                   </span>{" "}
                   kể từ lúc tạo link (hiện{" "}
-                  <span className="font-medium text-[#111111]">
+                  <span className="font-medium text-slate-200">
                     {formatProofRetentionRemaining(fund.created_at)}
                   </span>
                   ). Danh sách tên và số tiền đã nộp vẫn được giữ nguyên.
@@ -352,21 +372,21 @@ export function AdminFundClient({
         </section>
 
         {/* Admin Submissions Table */}
-        <section className="rounded-xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)] overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] px-4 py-3">
+        <section className="overflow-hidden rounded-2xl border border-[#1E2D4A] bg-[#0F172A]/95 shadow-lg shadow-black/25">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1E2D4A] px-4 py-3">
             <h2
               id={tableHeadingId}
-              className="text-sm font-semibold text-[#111111]"
+              className="text-sm font-semibold text-slate-100"
             >
-              Chi tiết bill & duyệt thủ công ({sortedSubmissions.length})
+              Chi tiết bill &amp; duyệt thủ công ({sortedSubmissions.length})
             </h2>
-            <span className="text-[11px] text-[#6B7280]">
+            <span className="text-[11px] text-slate-400">
               Ảnh minh chứng chỉ hiển thị trong trang quản trị này
             </span>
           </div>
 
           {sortedSubmissions.length === 0 ? (
-            <div className="px-4 py-10 text-center text-sm text-[#6B7280]">
+            <div className="px-4 py-10 text-center text-sm text-slate-400">
               Chưa có ai nộp tiền. Hãy copy link gửi nhóm ở trên để bắt đầu thu.
             </div>
           ) : (
@@ -378,7 +398,7 @@ export function AdminFundClient({
             >
               <table className="w-full border-collapse text-left text-sm">
                 <thead>
-                  <tr className="border-b border-[#E5E7EB] bg-[#FAFAFA] text-[11px] font-medium uppercase tracking-wider text-[#6B7280]">
+                  <tr className="border-b border-[#1E2D4A] bg-[#0B1221] text-[11px] font-medium uppercase tracking-wider text-slate-400">
                     <th scope="col" className="w-10 px-4 py-2.5 tabular-nums">
                       #
                     </th>
@@ -389,7 +409,7 @@ export function AdminFundClient({
                       Số tiền
                     </th>
                     <th scope="col" className="px-4 py-2.5">
-                      AI kiểm duyệt
+                      Trạng thái
                     </th>
                     <th scope="col" className="px-4 py-2.5">
                       Ảnh bill
@@ -402,17 +422,17 @@ export function AdminFundClient({
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#F3F4F6]">
+                <tbody className="divide-y divide-[#1E2D4A]/70">
                   {sortedSubmissions.map((sub, idx) => {
                     const isEditing = editingId === sub.id;
                     const isBusy = busyId === sub.id;
 
                     return (
-                      <tr key={sub.id} className="hover:bg-[#FAFAFA]">
-                        <td className="px-4 py-3 text-xs text-[#6B7280] tabular-nums">
+                      <tr key={sub.id} className="hover:bg-[#16223A]/60">
+                        <td className="px-4 py-3 text-xs text-slate-400 tabular-nums">
                           {idx + 1}
                         </td>
-                        <td className="px-4 py-3 font-medium text-[#111111]">
+                        <td className="px-4 py-3 font-medium text-slate-100">
                           {sub.payer_name}
                         </td>
                         <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap">
@@ -428,26 +448,26 @@ export function AdminFundClient({
                                   )
                                 }
                                 aria-label="Sửa số tiền"
-                                className="w-24 rounded border border-[#111111] px-2 py-1 text-right text-xs font-medium tabular-nums"
+                                className="w-24 rounded border border-sky-400 bg-[#0B1221] px-2 py-1 text-right text-xs font-medium text-slate-100 tabular-nums"
                               />
                               <button
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => handleSaveAmount(sub)}
-                                className="rounded bg-[#111111] px-2 py-1 text-[11px] font-medium text-white"
+                                className="rounded bg-blue-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-blue-500"
                               >
                                 Lưu
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setEditingId(null)}
-                                className="rounded border border-[#E5E7EB] px-2 py-1 text-[11px] text-[#6B7280]"
+                                className="rounded border border-[#1E2D4A] px-2 py-1 text-[11px] text-slate-400 hover:text-slate-200"
                               >
                                 Hủy
                               </button>
                             </div>
                           ) : (
-                            <span className="font-medium text-[#111111]">
+                            <span className="font-medium text-slate-100">
                               {formatVND(sub.amount_paid)}
                             </span>
                           )}
@@ -456,7 +476,7 @@ export function AdminFundClient({
                           <div className="space-y-1">
                             <StatusBadge status={sub.ai_status} />
                             {sub.ai_note && (
-                              <div className="max-w-xs text-[11px] text-[#6B7280]">
+                              <div className="max-w-xs text-[11px] text-slate-400">
                                 {sub.ai_note}
                               </div>
                             )}
@@ -467,30 +487,30 @@ export function AdminFundClient({
                             <button
                               type="button"
                               onClick={() => setPreviewSubmission(sub)}
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-xs font-medium text-[#111111] hover:bg-[#F3F4F6]"
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-[#1E2D4A] bg-[#0B1221] px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-[#16223A]"
                             >
-                              <Eye className="h-3.5 w-3.5 text-[#6B7280]" />
+                              <Eye className="h-3.5 w-3.5 text-sky-400" />
                               <span>Xem bill</span>
                             </button>
                           ) : (
-                            <span className="text-xs text-[#9CA3AF]">
+                            <span className="text-xs text-slate-500">
                               Đã xóa (quá {PROOF_RETENTION_DAYS} ngày)
                             </span>
                           )}
                         </td>
-                        <td className="px-4 py-3 text-right text-xs text-[#6B7280] tabular-nums whitespace-nowrap">
+                        <td className="px-4 py-3 text-right text-xs text-slate-400 tabular-nums whitespace-nowrap">
                           {formatElapsedSinceCreation(
                             sub.submitted_after_seconds
                           )}
                         </td>
                         <td className="px-4 py-3 text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-1.5">
-                            {sub.ai_status === "needs_review" && (
+                            {sub.ai_status !== "manual_verified" && (
                               <button
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => handleManualApprove(sub)}
-                                className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
+                                className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-[11px] font-medium text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-50"
                               >
                                 <CheckCircle2 className="h-3 w-3" />
                                 Duyệt
@@ -505,7 +525,7 @@ export function AdminFundClient({
                               }}
                               title="Sửa số tiền"
                               aria-label={`Sửa số tiền của ${sub.payer_name}`}
-                              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[#E5E7EB] bg-white text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#111111]"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[#1E2D4A] bg-[#0B1221] text-slate-400 hover:bg-[#16223A] hover:text-slate-100"
                             >
                               <Pencil className="h-3.5 w-3.5" />
                             </button>
@@ -516,14 +536,14 @@ export function AdminFundClient({
                                   type="button"
                                   disabled={isBusy}
                                   onClick={() => handleDelete(sub.id)}
-                                  className="rounded-md bg-red-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-red-700"
+                                  className="rounded-md bg-rose-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-rose-500"
                                 >
                                   Xác nhận xóa
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => setConfirmDeleteId(null)}
-                                  className="rounded-md border border-[#E5E7EB] px-2 py-1 text-[11px] text-[#6B7280]"
+                                  className="rounded-md border border-[#1E2D4A] px-2 py-1 text-[11px] text-slate-400"
                                 >
                                   Thôi
                                 </button>
@@ -535,7 +555,7 @@ export function AdminFundClient({
                                 onClick={() => setConfirmDeleteId(sub.id)}
                                 title="Xóa lượt nộp"
                                 aria-label={`Xóa lượt nộp của ${sub.payer_name}`}
-                                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[#E5E7EB] bg-white text-[#6B7280] hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[#1E2D4A] bg-[#0B1221] text-slate-400 hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-300"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                               </button>
@@ -552,11 +572,11 @@ export function AdminFundClient({
         </section>
 
         {fund.expected_members.length > 0 && (
-          <section className="rounded-xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#F3F4F6]">
+          <section className="rounded-2xl border border-[#1E2D4A] bg-[#0F172A]/95 p-4 shadow-lg shadow-black/25">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#1E2D4A]">
               <div className="flex items-center gap-2">
-                <Users className="h-4 w-4 text-[#6B7280]" />
-                <h3 className="text-sm font-semibold text-[#111111]">
+                <Users className="h-4 w-4 text-sky-400" />
+                <h3 className="text-sm font-semibold text-slate-100">
                   Chưa nộp ({unpaidMembers.length})
                 </h3>
               </div>
@@ -573,16 +593,16 @@ export function AdminFundClient({
                         .join("\n")}`
                     )
                   }
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs font-medium text-[#111111] hover:bg-[#F3F4F6]"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#1E2D4A] bg-[#0B1221] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-[#16223A]"
                 >
                   {copiedKey === "unpaid" ? (
                     <>
-                      <Check className="h-3.5 w-3.5 text-[#16A34A]" />
+                      <Check className="h-3.5 w-3.5 text-emerald-400" />
                       <span>Đã copy danh sách</span>
                     </>
                   ) : (
                     <>
-                      <Copy className="h-3.5 w-3.5" />
+                      <Copy className="h-3.5 w-3.5 text-slate-400" />
                       <span>Copy danh sách chưa nộp</span>
                     </>
                   )}
@@ -590,7 +610,7 @@ export function AdminFundClient({
               )}
             </div>
             {unpaidMembers.length === 0 ? (
-              <p className="pt-3 text-xs font-medium text-[#16A34A]">
+              <p className="pt-3 text-xs font-medium text-emerald-400">
                 Đã thu đủ danh sách thành viên.
               </p>
             ) : (
@@ -598,7 +618,7 @@ export function AdminFundClient({
                 {unpaidMembers.map((name) => (
                   <span
                     key={name}
-                    className="rounded-md border border-[#E5E7EB] bg-[#FAFAFA] px-2.5 py-1 text-xs text-[#374151]"
+                    className="rounded-lg border border-[#1E2D4A] bg-[#0B1221] px-2.5 py-1 text-xs text-slate-300"
                   >
                     {name}
                   </span>
@@ -621,7 +641,7 @@ export function AdminFundClient({
       >
         {previewSubmission && (
           <div className="space-y-3">
-            <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-2">
+            <div className="overflow-hidden rounded-xl border border-[#1E2D4A] bg-[#070D19] p-2">
               {previewSubmission.proof_url ? (
                 <>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -632,7 +652,7 @@ export function AdminFundClient({
                   />
                 </>
               ) : (
-                <div className="py-10 text-center text-xs text-[#6B7280]">
+                <div className="py-10 text-center text-xs text-slate-400">
                   Ảnh minh chứng đã tự động xóa sau {PROOF_RETENTION_DAYS} ngày.
                 </div>
               )}
@@ -640,35 +660,35 @@ export function AdminFundClient({
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="space-y-1">
-                <div className="font-medium text-[#111111] tabular-nums">
+                <div className="font-medium text-slate-100 tabular-nums">
                   Số tiền ghi nhận: {formatVND(previewSubmission.amount_paid)}
                 </div>
                 {previewSubmission.ai_extracted_recipient && (
-                  <div className="text-[#6B7280]">
-                    Người nhận AI đọc được:{" "}
-                    <span className="font-medium text-[#111111]">
+                  <div className="text-slate-400">
+                    Người nhận đọc được:{" "}
+                    <span className="font-medium text-slate-100">
                       {previewSubmission.ai_extracted_recipient}
                     </span>
                   </div>
                 )}
                 {previewSubmission.ai_note && (
-                  <div className="text-[#6B7280]">
-                    AI đánh giá: {previewSubmission.ai_note}
+                  <div className="text-slate-400">
+                    Ghi chú: {previewSubmission.ai_note}
                   </div>
                 )}
               </div>
 
-              {previewSubmission.ai_status === "needs_review" && (
+              {previewSubmission.ai_status !== "manual_verified" && (
                 <button
                   type="button"
                   onClick={async () => {
                     await handleManualApprove(previewSubmission);
                     setPreviewSubmission(null);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#111111] px-3 py-2 text-xs font-medium text-white hover:bg-[#262626]"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-blue-600 to-sky-500 px-3 py-2 text-xs font-medium text-white hover:from-blue-500 hover:to-sky-400"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" />
-                  Duyệt lượt nộp này
+                  Đánh dấu đã đối chiếu
                 </button>
               )}
             </div>
