@@ -53,3 +53,7 @@ on conflict (id) do nothing;
 -- Khóa RLS (vì Next.js Server dùng SUPABASE_SERVICE_ROLE_KEY để thao tác an toàn)
 alter table public.funds enable row level security;
 alter table public.submissions enable row level security;
+
+grant usage on schema public to service_role;
+grant all privileges on table public.funds, public.submissions to service_role;
+grant all privileges on all sequences in schema public to service_role;

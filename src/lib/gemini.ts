@@ -6,7 +6,7 @@ const MODEL_NAME = "gemini-4-hydrogen";
 function getGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) return null;
-  return new GoogleGenAI({ apiKey });
+  return new GoogleGenAI({ apiKey, apiVersion: "v1beta" });
 }
 
 function parseJsonSafe<T>(raw: string | null | undefined): T | null {

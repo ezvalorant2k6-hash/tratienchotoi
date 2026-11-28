@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import Image from "next/image";
 import confetti from "canvas-confetti";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -581,9 +582,18 @@ export function PayerStepForm({
                       stiffness: 320,
                       damping: 18,
                     }}
-                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-sm"
+                    className="relative flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-emerald-200/80 bg-white p-1 shadow-xs"
                   >
-                    <PartyPopper className="h-6 w-6" />
+                    <Image
+                      src="/mascot-chibi.png"
+                      alt="Trợ lý chúc mừng bạn"
+                      width={56}
+                      height={56}
+                      className="h-full w-full select-none object-contain mix-blend-multiply"
+                    />
+                    <span className="absolute -right-1.5 -bottom-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-xs">
+                      <PartyPopper className="h-3.5 w-3.5" />
+                    </span>
                   </motion.div>
 
                   <div className="space-y-1.5">

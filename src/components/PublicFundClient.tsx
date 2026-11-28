@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, Copy, Lock, PartyPopper, RefreshCw, X } from "lucide-react";
@@ -136,13 +137,13 @@ export function PublicFundClient({
       <AnimatePresence>
         {celebrationToast && (
           <motion.div
-            initial={{ opacity: 0, y: -16, scale: 0.96 }}
+            initial={{ opacity: 0, y: 16, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -12, scale: 0.96 }}
+            exit={{ opacity: 0, y: 12, scale: 0.96 }}
             transition={{ duration: 0.22, ease: "easeOut" }}
             role="status"
             aria-live="polite"
-            className="fixed top-4 right-4 left-4 z-50 mx-auto max-w-md rounded-2xl border border-emerald-300 bg-white/95 p-3.5 shadow-lg backdrop-blur-md"
+            className="fixed right-4 bottom-4 left-4 z-50 rounded-2xl border border-emerald-300 bg-white/95 p-3.5 shadow-lg backdrop-blur-md sm:left-auto sm:w-full sm:max-w-sm"
           >
             <div className="flex items-start gap-3">
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white">
@@ -223,6 +224,19 @@ export function PublicFundClient({
       <main className="relative mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8 space-y-6">
         {/* Progress Header Card (Screenshot-ready) */}
         <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+          <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-emerald-200/80 bg-emerald-50/70 py-0.5 pr-3 pl-1 text-[11px] font-medium text-emerald-800">
+            <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-full border border-emerald-200/80 bg-white">
+              <Image
+                src="/mascot-chibi.png"
+                alt="Trợ lý thu quỹ"
+                width={20}
+                height={20}
+                className="h-full w-full select-none object-contain mix-blend-multiply"
+              />
+            </span>
+            <span>Trợ lý thu quỹ · Quét QR & gửi bill tự động</span>
+          </div>
+
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">

@@ -54,8 +54,8 @@ interface CreatedResult {
 export function CreateFundForm() {
   const [recentFunds, setRecentFunds] = useState<LocalSavedFund[]>([]);
   const [title, setTitle] = useState("");
-  const [amountInput, setAmountInput] = useState("50000");
-  const [targetPeopleInput, setTargetPeopleInput] = useState("10");
+  const [amountInput, setAmountInput] = useState("");
+  const [targetPeopleInput, setTargetPeopleInput] = useState("");
   const [description, setDescription] = useState("");
   const [membersOpen, setMembersOpen] = useState(false);
   const [expectedMembersRaw, setExpectedMembersRaw] = useState("");
@@ -222,6 +222,8 @@ export function CreateFundForm() {
   const handleCreateAnother = () => {
     setCreated(null);
     setTitle("");
+    setAmountInput("");
+    setTargetPeopleInput("");
     setDescription("");
     setExpectedMembersRaw("");
     if (qrPreview) URL.revokeObjectURL(qrPreview);
@@ -496,12 +498,17 @@ export function CreateFundForm() {
                 setAmountInput(e.target.value.replace(/[^\d]/g, ""));
                 if (error) setError(null);
               }}
-              placeholder="50000"
+              placeholder="VD: 50000"
               className="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 tabular-nums placeholder:text-slate-400 transition focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
             />
-            <div className="mt-1 text-xs text-slate-500 tabular-nums">
-              Hiển thị: <span className="font-semibold text-emerald-700">{formatVND(numericAmount)}</span>
-            </div>
+            {numericAmount > 0 && (
+              <div className="mt-1 text-xs text-slate-500 tabular-nums">
+                Hiển thị:{" "}
+                <span className="font-semibold text-emerald-700">
+                  {formatVND(numericAmount)}
+                </span>
+              </div>
+            )}
           </div>
 
           <div>
@@ -522,15 +529,17 @@ export function CreateFundForm() {
                 setTargetPeopleInput(e.target.value.replace(/[^\d]/g, ""));
                 if (error) setError(null);
               }}
-              placeholder="10"
+              placeholder="VD: 10"
               className="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 tabular-nums placeholder:text-slate-400 transition focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
             />
-            <div className="mt-1 text-xs text-slate-500 tabular-nums">
-              Tổng quỹ mục tiêu:{" "}
-              <span className="font-semibold text-slate-900">
-                {formatVND(totalTarget)}
-              </span>
-            </div>
+            {totalTarget > 0 && (
+              <div className="mt-1 text-xs text-slate-500 tabular-nums">
+                Tổng quỹ mục tiêu:{" "}
+                <span className="font-semibold text-slate-900">
+                  {formatVND(totalTarget)}
+                </span>
+              </div>
+            )}
           </div>
         </div>
 
@@ -581,19 +590,32 @@ export function CreateFundForm() {
                     alt="Xem trước ảnh mã QR"
                     className="aspect-square w-full object-contain"
                   />
-                  <span className="absolute top-2 right-2 rounded-md bg-emerald-600 px-1.5 py-0.5 text-[11px] font-semibold text-white tabular-nums shadow-xs">
-                    {formatVND(numericAmount)}
-                  </span>
+                  {numericAmount > 0 ? (
+                    <span className="absolute top-2 right-2 rounded-md bg-emerald-600 px-1.5 py-0.5 text-[11px] font-semibold text-white tabular-nums shadow-xs">
+                      {formatVND(numericAmount)}
+                    </span>
+                  ) : (
+                    <span className="absolute top-2 right-2 rounded-md border border-slate-200 bg-white/90 px-1.5 py-0.5 text-[10px] font-medium text-slate-500 shadow-2xs">
+                      Chưa nhập số tiền
+                    </span>
+                  )}
                 </div>
                 <div className="space-y-2 text-xs text-slate-600">
                   <div className="font-semibold text-slate-900">
                     Xem trước thẻ QR có gắn nhãn số tiền
                   </div>
                   <p>
-                    Người nộp sẽ luôn nhìn thấy mã QR nhỏ gọn kèm mức tiền{" "}
-                    <span className="font-semibold text-emerald-700 tabular-nums">
-                      {formatVND(numericAmount)}
-                    </span>{" "}
+                    Người nộp sẽ luôn nhìn thấy mã QR nhỏ gọn{" "}
+                    {numericAmount > 0 ? (
+                      <>
+                        kèm mức tiền{" "}
+                        <span className="font-semibold text-emerald-700 tabular-nums">
+                          {formatVND(numericAmount)}
+                        </span>{" "}
+                      </>
+                    ) : (
+                      "kèm mức tiền bạn thiết lập "
+                    )}
                     trong suốt quá trình điền tên và gửi bill.
                   </p>
                   <label
@@ -675,7 +697,7 @@ export function CreateFundForm() {
                 className="block text-xs text-slate-600"
               >
                 Dán nhanh danh sách tên (mỗi người 1 dòng hoặc cách nhau bởi dấu phẩy). Web sẽ tự liệt kê mục{" "}
-                <span className="font-medium text-slate-900">Chưa nộp</span> và tạo nút copy để bạn tag tên nhắc nộp.
+                <span className="font-medium text-slate-900">Chưa nộp</span> và tạo nút copy để bạn tiện theo dõi và thông báo nhẹ nhàng.
               </label>
               <textarea
                 id={membersTextareaId}

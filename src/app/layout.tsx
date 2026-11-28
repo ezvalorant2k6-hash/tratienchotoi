@@ -10,9 +10,9 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "tratienchotoi.vn — Thu quỹ nhóm gọn nhẹ, minh bạch",
+  title: "tratienchotoi.vn — Trợ lý thu quỹ nhóm gọn nhẹ, lịch sự",
   description:
-    "Tạo link thu tiền nhóm/lớp kèm mã QR cố định số tiền, tự động đọc bill bằng AI, xếp danh sách A-Z theo tên và theo dõi tiến độ đóng quỹ.",
+    "Trợ lý thu quỹ nhóm lịch sự: tạo link kèm mã QR cố định số tiền, AI tự động kiểm tra bill và tổng hợp danh sách minh bạch.",
 };
 
 export default function RootLayout({

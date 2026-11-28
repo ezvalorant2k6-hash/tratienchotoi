@@ -1,4 +1,5 @@
 import { CreateFundForm } from "@/components/CreateFundForm";
+import { HeroAssistant } from "@/components/HeroAssistant";
 
 export default function HomePage() {
   return (
@@ -20,24 +21,13 @@ export default function HomePage() {
           </div>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/90 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-            Thu quỹ nhóm · AI duyệt bill
+            Trợ lý thu quỹ · AI duyệt bill
           </span>
         </div>
       </header>
 
-      <main className="relative mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-10">
-        <div className="mb-6 space-y-2.5">
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
-            Thu tiền nhóm gọn gàng,{" "}
-            <span className="bg-gradient-to-r from-emerald-600 to-teal-600 bg-clip-text text-transparent">
-              khỏi ngại đi nhắc từng người.
-            </span>
-          </h1>
-          <p className="text-sm leading-relaxed text-slate-600">
-            Tạo một đường link chung kèm mã QR cố định số tiền. Mọi người chuyển xong tự gửi ảnh bill để AI kiểm tra, bảng tổng hợp tự động xếp A–Z theo tên để đến hạn chụp màn hình gửi thẳng vào nhóm.
-          </p>
-        </div>
-
+      <main className="relative mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-8">
+        <HeroAssistant />
         <CreateFundForm />
       </main>
     </div>
