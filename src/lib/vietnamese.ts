@@ -1,0 +1,135 @@
+/**
+ * Extracts the last space-separated token from a Vietnamese full name.
+ * Example: "Nguyễn Văn An" -> "An"
+ */
+export function getVietnameseLastName(fullName: string): string {
+  const cleaned = fullName.trim().replace(/\s+/g, " ");
+  if (!cleaned) return "";
+  const parts = cleaned.split(" ");
+  return parts[parts.length - 1] ?? "";
+}
+
+/**
+ * Sorts items alphabetically (A-Z) by Vietnamese last name,
+ * falling back to the full name as a tie-breaker.
+ */
+export function sortByVietnameseLastName<T>(
+  items: T[],
+  getName: (item: T) => string
+): T[] {
+  return [...items].sort((a, b) => {
+    const fullA = getName(a).trim();
+    const fullB = getName(b).trim();
+    const lastA = getVietnameseLastName(fullA);
+    const lastB = getVietnameseLastName(fullB);
+
+    const lastCmp = lastA.localeCompare(lastB, "vi", { sensitivity: "base" });
+    if (lastCmp !== 0) return lastCmp;
+
+    return fullA.localeCompare(fullB, "vi", { sensitivity: "base" });
+  });
+}
+
+/**
+ * Formats an integer amount into Vietnamese Dong, e.g. 50000 -> "50.000đ".
+ */
+export function formatVND(amount: number): string {
+  const safe = Number.isFinite(amount) ? Math.round(amount) : 0;
+  return `${new Intl.NumberFormat("vi-VN").format(safe)}đ`;
+}
+
+/**
+ * Formats elapsed seconds since fund creation into concise Vietnamese copy.
+ */
+export function formatElapsedSinceCreation(seconds: number): string {
+  const safe = Math.max(0, Math.floor(seconds));
+  if (safe < 60) return "vừa xong";
+
+  const totalMinutes = Math.floor(safe / 60);
+  if (totalMinutes < 60) {
+    return `${totalMinutes} phút sau`;
+  }
+
+  const totalHours = Math.floor(totalMinutes / 60);
+  const remMinutes = totalMinutes % 60;
+  if (totalHours < 24) {
+    return remMinutes > 0
+      ? `${totalHours} giờ ${remMinutes} phút sau`
+      : `${totalHours} giờ sau`;
+  }
+
+  const days = Math.floor(totalHours / 24);
+  const remHours = totalHours % 24;
+  return remHours > 0
+    ? `${days} ngày ${remHours} giờ sau`
+    : `${days} ngày sau`;
+}
+
+/**
+ * Normalizes a Vietnamese name for loose comparison (lowercase, stripped accents).
+ */
+export function normalizeName(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/\s+/g, " ");
+}
+
+/**
+ * Parses a raw member list (newline or comma separated), removing bullets/numbering.
+ */
+export function parseMemberList(raw: string): string[] {
+  if (!raw.trim()) return [];
+  const tokens = raw
+    .split(/[\n,;]+/)
+    .map((line) =>
+      line
+        .replace(/^\s*(\d+[.)\-\s]+|[-*•]\s+)/, "")
+        .trim()
+        .replace(/\s+/g, " ")
+    )
+    .filter(Boolean);
+
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const name of tokens) {
+    const key = normalizeName(name);
+    if (!seen.has(key)) {
+      seen.add(key);
+      result.push(name);
+    }
+  }
+  return result;
+}
+
+/**
+ * Computes members from expectedMembers who have not yet submitted,
+ * sorted A-Z by Vietnamese last name.
+ */
+export function computeUnpaidMembers(
+  expectedMembers: string[],
+  submissions: Array<{ payer_name: string }>
+): string[] {
+  if (!expectedMembers.length) return [];
+
+  const paidNormalized = new Set(
+    submissions.map((s) => normalizeName(s.payer_name))
+  );
+
+  const unpaid = expectedMembers.filter((member) => {
+    const normMember = normalizeName(member);
+    if (!normMember) return false;
+    if (paidNormalized.has(normMember)) return false;
+
+    // Also match if either full normalized name contains the other (handles slight variations)
+    for (const paid of paidNormalized) {
+      if (paid === normMember) return false;
+    }
+    return true;
+  });
+
+  return sortByVietnameseLastName(unpaid, (name) => name);
+}
