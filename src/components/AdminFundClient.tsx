@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -86,6 +86,42 @@ export function AdminFundClient({
     targetTotal > 0
       ? Math.min(100, Math.round((totalCollected / targetTotal) * 100))
       : 0;
+
+  const hasPendingVerification = useMemo(
+    () => sortedSubmissions.some((s) => s.ai_status === "pending"),
+    [sortedSubmissions]
+  );
+
+  // Tự động cập nhật bảng quản trị khi có lượt nộp đang được đối chiếu ngầm
+  useEffect(() => {
+    if (!hasPendingVerification) return;
+
+    let attempts = 0;
+    const maxAttempts = 12;
+    const interval = setInterval(async () => {
+      attempts += 1;
+      try {
+        const res = await fetch(
+          `/api/funds/${fund.slug}/admin?token=${encodeURIComponent(
+            adminToken
+          )}`,
+          { cache: "no-store" }
+        );
+        if (res.ok) {
+          const data = await res.json();
+          setFund(data.fund);
+          setSubmissions(data.submissions);
+        }
+      } catch {
+        // Ignore transient poll errors
+      }
+      if (attempts >= maxAttempts) {
+        clearInterval(interval);
+      }
+    }, 2500);
+
+    return () => clearInterval(interval);
+  }, [hasPendingVerification, fund.slug, adminToken]);
 
   const copyText = async (
     key: "public" | "admin" | "unpaid",

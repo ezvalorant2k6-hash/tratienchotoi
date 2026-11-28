@@ -77,6 +77,39 @@ export function PublicFundClient({
     return () => clearTimeout(timer);
   }, [highlightId]);
 
+  const hasPendingVerification = useMemo(
+    () => submissions.some((s) => s.ai_status === "pending"),
+    [submissions]
+  );
+
+  // Tự động cập nhật nhẹ nhàng khi có lượt nộp đang được đối chiếu ngầm
+  useEffect(() => {
+    if (!hasPendingVerification) return;
+
+    let attempts = 0;
+    const maxAttempts = 12;
+    const interval = setInterval(async () => {
+      attempts += 1;
+      try {
+        const res = await fetch(`/api/funds/${fund.slug}`, {
+          cache: "no-store",
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setFund(data.fund);
+          setSubmissions(data.submissions);
+        }
+      } catch {
+        // Ignore transient poll errors
+      }
+      if (attempts >= maxAttempts) {
+        clearInterval(interval);
+      }
+    }, 2500);
+
+    return () => clearInterval(interval);
+  }, [hasPendingVerification, fund.slug]);
+
   const sortedSubmissions = useMemo(
     () => sortByVietnameseLastName(submissions, (s) => s.payer_name),
     [submissions]

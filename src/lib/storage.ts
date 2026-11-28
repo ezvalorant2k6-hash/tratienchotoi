@@ -226,6 +226,38 @@ export async function createFund(input: CreateFundInput): Promise<Fund> {
   });
 }
 
+export async function updateFundQrMetadata(
+  fundId: string,
+  patch: {
+    qr_recipient_name: string | null;
+    qr_account_number: string | null;
+    qr_bank_name: string | null;
+  }
+): Promise<void> {
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseAdmin();
+    const { error } = await supabase
+      .from("funds")
+      .update(patch)
+      .eq("id", fundId);
+    if (error) {
+      console.error("[storage.updateFundQrMetadata] error:", error);
+    }
+    return;
+  }
+
+  await withLocalLock(async () => {
+    const db = await readLocalDb();
+    const idx = db.funds.findIndex((f) => f.id === fundId);
+    if (idx === -1) return;
+    db.funds[idx] = {
+      ...db.funds[idx],
+      ...patch,
+    };
+    await writeLocalDb(db);
+  });
+}
+
 export async function getFundBySlug(slug: string): Promise<Fund | null> {
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseAdmin();
@@ -381,7 +413,17 @@ export async function createSubmission(
 export async function updateSubmission(
   fundId: string,
   submissionId: string,
-  patch: Partial<Pick<Submission, "ai_status" | "amount_paid" | "payer_name" | "ai_note">>
+  patch: Partial<
+    Pick<
+      Submission,
+      | "ai_status"
+      | "amount_paid"
+      | "payer_name"
+      | "ai_note"
+      | "ai_extracted_amount"
+      | "ai_extracted_recipient"
+    >
+  >
 ): Promise<Submission | null> {
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseAdmin();

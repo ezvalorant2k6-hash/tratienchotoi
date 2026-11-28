@@ -615,7 +615,9 @@ export function PayerStepForm({
                       </span>
                       <span className="inline-flex items-center gap-1 rounded-md border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 font-medium text-emerald-300">
                         <CheckCircle2 className="h-3 w-3" />
-                        Đã ghi nhận
+                        {submittedRecord.ai_status === "needs_review"
+                          ? "Cần kiểm tra"
+                          : "Đã gửi bill"}
                       </span>
                       {achievement && (
                         <span

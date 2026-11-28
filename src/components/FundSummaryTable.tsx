@@ -1,7 +1,14 @@
 "use client";
 
 import { useId, useState } from "react";
-import { AlertTriangle, Check, CheckCircle2, Copy, Users } from "lucide-react";
+import {
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+  Copy,
+  Loader2,
+  Users,
+} from "lucide-react";
 import { formatElapsedSinceCreation, formatVND } from "@/lib/vietnamese";
 import type { AiStatus, PublicSubmission } from "@/types/fund";
 
@@ -14,15 +21,15 @@ interface FundSummaryTableProps {
 }
 
 export function StatusBadge({ status }: { status: AiStatus }) {
-  if (status === "verified") {
+  if (status === "pending") {
     return (
       <span className="inline-flex items-center gap-1 rounded-md border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[11px] font-medium text-sky-300">
-        <CheckCircle2 className="h-3 w-3" />
-        Đã gửi bill
+        <Loader2 className="h-3 w-3 animate-spin" />
+        Đã gửi bill · Đang đối chiếu
       </span>
     );
   }
-  if (status === "manual_verified") {
+  if (status === "verified" || status === "manual_verified") {
     return (
       <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
         <CheckCircle2 className="h-3 w-3" />

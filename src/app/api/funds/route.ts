@@ -1,6 +1,10 @@
-import { NextRequest, NextResponse } from "next/server";
-import { extractQrMetadata } from "@/lib/gemini";
-import { createFund, toPublicFund } from "@/lib/storage";
+import { after, NextRequest, NextResponse } from "next/server";
+import { extractQrMetadata, isAiVerificationEnabled } from "@/lib/gemini";
+import {
+  createFund,
+  toPublicFund,
+  updateFundQrMetadata,
+} from "@/lib/storage";
 import { parseMemberList } from "@/lib/vietnamese";
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -73,8 +77,6 @@ export async function POST(req: NextRequest) {
     const arrayBuffer = await qrFile.arrayBuffer();
     const qrBuffer = Buffer.from(arrayBuffer);
     const qrBase64 = qrBuffer.toString("base64");
-
-    const qrMeta = await extractQrMetadata(qrBase64, mimeType);
     const expectedMembers = parseMemberList(expectedMembersRaw);
 
     const fund = await createFund({
@@ -85,10 +87,31 @@ export async function POST(req: NextRequest) {
       expected_members: expectedMembers,
       qrBuffer,
       qrMimeType: mimeType,
-      qr_recipient_name: qrMeta.recipientName,
-      qr_account_number: qrMeta.accountNumber,
-      qr_bank_name: qrMeta.bankName,
+      qr_recipient_name: null,
+      qr_account_number: null,
+      qr_bank_name: null,
     });
+
+    if (isAiVerificationEnabled()) {
+      after(async () => {
+        try {
+          const qrMeta = await extractQrMetadata(qrBase64, mimeType);
+          if (
+            qrMeta.recipientName ||
+            qrMeta.accountNumber ||
+            qrMeta.bankName
+          ) {
+            await updateFundQrMetadata(fund.id, {
+              qr_recipient_name: qrMeta.recipientName,
+              qr_account_number: qrMeta.accountNumber,
+              qr_bank_name: qrMeta.bankName,
+            });
+          }
+        } catch (err) {
+          console.error("[after POST /api/funds] extractQrMetadata error:", err);
+        }
+      });
+    }
 
     return NextResponse.json(
       {

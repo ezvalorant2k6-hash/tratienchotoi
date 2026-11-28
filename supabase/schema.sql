@@ -28,7 +28,7 @@ create table if not exists public.submissions (
   amount_paid integer not null check (amount_paid >= 0),
   -- Có thể là NULL sau khi hệ thống tự động xóa ảnh bill quá 7 ngày để tiết kiệm dung lượng
   proof_image_path text,
-  ai_status text not null default 'needs_review' check (ai_status in ('verified', 'needs_review', 'manual_verified')),
+  ai_status text not null default 'pending' check (ai_status in ('pending', 'verified', 'needs_review', 'manual_verified')),
   ai_note text,
   ai_extracted_amount integer,
   ai_extracted_recipient text,

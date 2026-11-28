@@ -1,4 +1,4 @@
-export type AiStatus = "verified" | "needs_review" | "manual_verified";
+export type AiStatus = "pending" | "verified" | "needs_review" | "manual_verified";
 
 export interface QrMetadata {
   recipientName: string | null;

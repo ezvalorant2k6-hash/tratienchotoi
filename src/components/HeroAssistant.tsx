@@ -31,7 +31,7 @@ export function HeroAssistant() {
           </h1>
 
           <p className="text-sm leading-snug text-slate-400">
-            Tạo link kèm QR &amp; bảng tổng hợp tự động — gọn nhẹ, lịch sự.
+            Tạo link kèm QR &amp; tự động đối chiếu bill — gọn nhẹ, lịch sự.
           </p>
         </div>
 
