@@ -418,9 +418,6 @@ export function AdminFundClient({
               <div className="mt-1 text-lg font-semibold text-slate-100 tabular-nums">
                 {sortedSubmissions.length} / {fund.target_people}
               </div>
-              <div className="mt-0.5 text-[11px] text-slate-400">
-                Tự xếp A–Z theo tên cuối
-              </div>
             </div>
             <div className="rounded-xl border border-[#1E2D4A] bg-[#0B1221] p-3">
               <div className="text-[11px] text-slate-400">Cần kiểm tra tay</div>
@@ -431,36 +428,22 @@ export function AdminFundClient({
               >
                 {needsReviewCount} lượt nộp
               </div>
-              <div className="mt-0.5 text-[11px] text-slate-400">
-                {needsReviewCount > 0
-                  ? "Bấm vào ảnh bill để đối chiếu"
-                  : "Tất cả bill đều đã ghi nhận"}
-              </div>
             </div>
           </div>
 
-          <div className="flex items-start gap-2 rounded-xl border border-[#1E2D4A] bg-[#0B1221] px-3 py-2.5 text-xs text-slate-400">
-            <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" />
+          <div className="flex items-center gap-2 rounded-xl border border-[#1E2D4A] bg-[#0B1221] px-3 py-2 text-xs text-slate-400">
+            <Info className="h-3.5 w-3.5 shrink-0 text-sky-400" />
             <span>
               {isProofExpired(fund.created_at) ? (
                 <>
-                  Ảnh minh chứng của đợt thu này đã{" "}
-                  <span className="font-medium text-slate-200">
-                    tự động xóa sau {PROOF_RETENTION_DAYS} ngày
-                  </span>{" "}
-                  kể từ lúc tạo link để tiết kiệm dung lượng. Danh sách tên và số tiền đã nộp vẫn được giữ nguyên.
+                  Ảnh bill đã tự xóa sau {PROOF_RETENTION_DAYS} ngày (tên &amp; số tiền vẫn giữ nguyên).
                 </>
               ) : (
                 <>
-                  Lưu ý lưu trữ: Hệ thống tự động xóa ảnh minh chứng sau{" "}
-                  <span className="font-medium text-slate-200">
-                    {PROOF_RETENTION_DAYS} ngày
-                  </span>{" "}
-                  kể từ lúc tạo link (hiện{" "}
+                  Ảnh bill tự xóa sau {PROOF_RETENTION_DAYS} ngày ·{" "}
                   <span className="font-medium text-slate-200">
                     {formatProofRetentionRemaining(fund.created_at)}
                   </span>
-                  ). Danh sách tên và số tiền đã nộp vẫn được giữ nguyên.
                 </>
               )}
             </span>
@@ -474,16 +457,13 @@ export function AdminFundClient({
               id={tableHeadingId}
               className="text-sm font-semibold text-slate-100"
             >
-              Chi tiết bill &amp; duyệt thủ công ({sortedSubmissions.length})
+              Chi tiết bill &amp; duyệt ({sortedSubmissions.length})
             </h2>
-            <span className="text-[11px] text-slate-400">
-              Ảnh minh chứng chỉ hiển thị trong trang quản trị này
-            </span>
           </div>
 
           {sortedSubmissions.length === 0 ? (
-            <div className="px-4 py-10 text-center text-sm text-slate-400">
-              Chưa có ai nộp tiền. Hãy copy link gửi nhóm ở trên để bắt đầu thu.
+            <div className="px-4 py-8 text-center text-sm text-slate-400">
+              Chưa có ai nộp.
             </div>
           ) : (
             <div

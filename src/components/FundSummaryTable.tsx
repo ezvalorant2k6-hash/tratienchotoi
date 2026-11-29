@@ -91,8 +91,8 @@ export function FundSummaryTable({
         </div>
 
         {submissions.length === 0 ? (
-          <div className="px-4 py-10 text-center text-sm text-slate-400">
-            Chưa có ai nộp tiền. Hãy là người đầu tiên xác nhận ở biểu mẫu phía trên.
+          <div className="px-4 py-8 text-center text-sm text-slate-400">
+            Chưa có ai nộp.
           </div>
         ) : (
           <div

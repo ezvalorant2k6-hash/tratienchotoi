@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import confetti from "canvas-confetti";
 import { AnimatePresence, motion } from "framer-motion";
@@ -8,23 +8,31 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
+  Check,
   CheckCircle2,
   Clock,
   ImagePlus,
   Loader2,
   PartyPopper,
   RotateCcw,
+  Search,
   Sparkles,
   Upload,
 } from "lucide-react";
 import { compressImageFile } from "@/lib/image-compress";
-import { formatElapsedSinceCreation, formatVND } from "@/lib/vietnamese";
+import {
+  formatElapsedSinceCreation,
+  formatVND,
+  normalizeName,
+  sortByVietnameseLastName,
+} from "@/lib/vietnamese";
 import type { PublicSubmission } from "@/types/fund";
 
 interface PayerStepFormProps {
   slug: string;
   amountPerPerson: number;
-  unpaidSuggestions: string[];
+  expectedMembers: string[];
+  paidNames: string[];
   onSubmitted: (submission: PublicSubmission) => void;
 }
 
@@ -61,12 +69,17 @@ function getSpeedAchievement(seconds: number): {
 export function PayerStepForm({
   slug,
   amountPerPerson,
-  unpaidSuggestions,
+  expectedMembers,
+  paidNames,
   onSubmitted,
 }: PayerStepFormProps) {
+  const hasRoster = expectedMembers.length > 0;
   const [step, setStep] = useState<Step>(1);
   const [direction, setDirection] = useState<1 | -1>(1);
   const [payerName, setPayerName] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [manualInputMode, setManualInputMode] = useState(false);
+
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [proofPreview, setProofPreview] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -80,8 +93,24 @@ export function PayerStepForm({
   const step2HeadingRef = useRef<HTMLHeadingElement | null>(null);
   const step3HeadingRef = useRef<HTMLHeadingElement | null>(null);
   const nameInputId = useId();
-  const nameHelpId = useId();
+  const searchInputId = useId();
   const fileInputId = useId();
+
+  const sortedRoster = useMemo(() => {
+    const paidSet = new Set(paidNames.map((n) => normalizeName(n)));
+    return sortByVietnameseLastName(expectedMembers, (name) => name).map(
+      (name) => ({
+        name,
+        paid: paidSet.has(normalizeName(name)),
+      })
+    );
+  }, [expectedMembers, paidNames]);
+
+  const filteredRoster = useMemo(() => {
+    const q = normalizeName(searchQuery);
+    if (!q) return sortedRoster;
+    return sortedRoster.filter((item) => normalizeName(item.name).includes(q));
+  }, [sortedRoster, searchQuery]);
 
   const fireCelebration = useCallback(() => {
     const colors = ["#38BDF8", "#3B82F6", "#818CF8", "#34D399"];
@@ -110,7 +139,7 @@ export function PayerStepForm({
   }, [proofPreview]);
 
   useEffect(() => {
-    if (step === 1) {
+    if (step === 1 && (!hasRoster || manualInputMode)) {
       nameInputRef.current?.focus();
     } else if (step === 2) {
       step2HeadingRef.current?.focus();
@@ -118,7 +147,7 @@ export function PayerStepForm({
       step3HeadingRef.current?.focus();
       fireCelebration();
     }
-  }, [step, fireCelebration]);
+  }, [step, hasRoster, manualInputMode, fireCelebration]);
 
   const selectProofFile = (file: File | null) => {
     if (!file) return;
@@ -156,10 +185,14 @@ export function PayerStepForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, proofPreview]);
 
-  const goToStep2 = () => {
-    const cleaned = payerName.trim().replace(/\s+/g, " ");
+  const goToStep2 = (selectedName?: string) => {
+    const cleaned = (selectedName ?? payerName).trim().replace(/\s+/g, " ");
     if (!cleaned) {
-      setError("Vui lòng nhập họ tên của bạn trước khi tiếp tục.");
+      setError(
+        hasRoster && !manualInputMode
+          ? "Vui lòng chọn tên của bạn trong danh sách."
+          : "Vui lòng nhập họ tên của bạn trước khi tiếp tục."
+      );
       nameInputRef.current?.focus();
       return;
     }
@@ -227,6 +260,8 @@ export function PayerStepForm({
   const handleReset = () => {
     setDirection(-1);
     setPayerName("");
+    setSearchQuery("");
+    setManualInputMode(false);
     if (proofPreview) URL.revokeObjectURL(proofPreview);
     setProofFile(null);
     setProofPreview(null);
@@ -278,7 +313,7 @@ export function PayerStepForm({
               >
                 1
               </span>
-              <span>Nhập tên</span>
+              <span>{hasRoster && !manualInputMode ? "Chọn tên" : "Nhập tên"}</span>
             </li>
             <span className="text-slate-600">/</span>
             <li
@@ -355,77 +390,136 @@ export function PayerStepForm({
               transition={{ duration: 0.2, ease: "easeOut" }}
               className="space-y-4"
             >
-              <div>
-                <label
-                  htmlFor={nameInputId}
-                  className="block text-sm font-medium text-slate-200"
-                >
-                  Họ và tên của bạn <span className="text-rose-400">*</span>
-                </label>
-                <input
-                  ref={nameInputRef}
-                  id={nameInputId}
-                  name="payerName"
-                  type="text"
-                  autoComplete="name"
-                  enterKeyHint="next"
-                  maxLength={100}
-                  required
-                  value={payerName}
-                  onChange={(e) => {
-                    setPayerName(e.target.value);
-                    if (error) setError(null);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-                      e.preventDefault();
-                      goToStep2();
-                    }
-                  }}
-                  aria-describedby={nameHelpId}
-                  placeholder="VD: Nguyễn Văn An"
-                  className="mt-2 block w-full rounded-xl border border-[#1E2D4A] bg-[#0B1221] px-3.5 py-2.5 text-base text-slate-100 placeholder:text-slate-500 transition focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
-                />
-                <p id={nameHelpId} className="mt-1.5 text-xs text-slate-400">
-                  Lưu ý: Nên ghi đầy đủ họ tên hoặc tên dễ phân biệt với người thu. Danh sách tự động xếp A–Z theo tên cuối.
-                </p>
-              </div>
+              {hasRoster && !manualInputMode ? (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-sm font-medium text-slate-200">
+                      Chọn tên của bạn <span className="text-rose-400">*</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setManualInputMode(true);
+                        setError(null);
+                      }}
+                      className="text-xs text-slate-400 hover:text-sky-300 hover:underline"
+                    >
+                      Không thấy tên? Nhập tay
+                    </button>
+                  </div>
 
-              {unpaidSuggestions.length > 0 && (
-                <div className="space-y-1.5">
-                  <div className="text-xs font-medium text-slate-400">
-                    Chọn nhanh tên chưa nộp:
+                  {sortedRoster.length > 8 && (
+                    <div className="relative">
+                      <label htmlFor={searchInputId} className="sr-only">
+                        Tìm tên của bạn
+                      </label>
+                      <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-500" />
+                      <input
+                        id={searchInputId}
+                        type="search"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Tìm nhanh tên của bạn..."
+                        className="block w-full rounded-xl border border-[#1E2D4A] bg-[#0B1221] py-2 pr-3 pl-9 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
+                      />
+                    </div>
+                  )}
+
+                  <div className="grid max-h-64 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+                    {filteredRoster.length === 0 ? (
+                      <div className="col-span-full py-6 text-center text-xs text-slate-400">
+                        Không tìm thấy tên phù hợp.
+                      </div>
+                    ) : (
+                      filteredRoster.map(({ name, paid }) => {
+                        const selected =
+                          !paid &&
+                          normalizeName(payerName) === normalizeName(name);
+
+                        return (
+                          <button
+                            key={name}
+                            type="button"
+                            disabled={paid}
+                            onClick={() => {
+                              setPayerName(name);
+                              setError(null);
+                            }}
+                            className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left text-sm transition ${
+                              paid
+                                ? "cursor-not-allowed border-[#1E2D4A]/60 bg-[#0B1221]/50 text-slate-500"
+                                : selected
+                                  ? "border-sky-400 bg-sky-500/20 font-semibold text-white shadow-xs"
+                                  : "border-[#1E2D4A] bg-[#0B1221] text-slate-200 hover:border-sky-400/50 hover:bg-[#16223A]"
+                            }`}
+                          >
+                            <span className="truncate">{name}</span>
+                            {paid ? (
+                              <span className="inline-flex shrink-0 items-center gap-1 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
+                                <Check className="h-3 w-3" />
+                                Đã nộp
+                              </span>
+                            ) : selected ? (
+                              <CheckCircle2 className="h-4 w-4 shrink-0 text-sky-400" />
+                            ) : null}
+                          </button>
+                        );
+                      })
+                    )}
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {unpaidSuggestions.slice(0, 12).map((name) => {
-                      const active =
-                        payerName.trim().toLowerCase() === name.toLowerCase();
-                      return (
-                        <button
-                          key={name}
-                          type="button"
-                          onClick={() => {
-                            setPayerName(name);
-                            if (error) setError(null);
-                          }}
-                          className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition active:scale-[0.97] ${
-                            active
-                              ? "border-sky-400 bg-sky-500 text-slate-950 font-semibold shadow-xs"
-                              : "border-[#1E2D4A] bg-[#0B1221] text-slate-300 hover:border-sky-400/50 hover:bg-[#16223A]"
-                          }`}
-                        >
-                          {name}
-                        </button>
-                      );
-                    })}
+                </div>
+              ) : (
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor={nameInputId}
+                      className="block text-sm font-medium text-slate-200"
+                    >
+                      Họ và tên của bạn <span className="text-rose-400">*</span>
+                    </label>
+                    {hasRoster && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setManualInputMode(false);
+                          setError(null);
+                        }}
+                        className="text-xs text-sky-300 hover:underline"
+                      >
+                        Quay lại chọn từ danh sách
+                      </button>
+                    )}
                   </div>
+                  <input
+                    ref={nameInputRef}
+                    id={nameInputId}
+                    name="payerName"
+                    type="text"
+                    autoComplete="name"
+                    enterKeyHint="next"
+                    maxLength={100}
+                    required
+                    value={payerName}
+                    onChange={(e) => {
+                      setPayerName(e.target.value);
+                      if (error) setError(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                        e.preventDefault();
+                        goToStep2();
+                      }
+                    }}
+                    placeholder="VD: Nguyễn Văn An"
+                    className="mt-2 block w-full rounded-xl border border-[#1E2D4A] bg-[#0B1221] px-3.5 py-2.5 text-base text-slate-100 placeholder:text-slate-500 transition focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
+                  />
                 </div>
               )}
 
               <div className="flex justify-end pt-1">
                 <button
                   type="button"
-                  onClick={goToStep2}
+                  onClick={() => goToStep2()}
                   className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-blue-950/50 transition hover:from-blue-500 hover:to-sky-400 active:scale-[0.98]"
                 >
                   <span>Tiếp theo</span>
@@ -462,7 +556,6 @@ export function PayerStepForm({
                   <span className="font-semibold text-slate-100">
                     {payerName}
                   </span>
-                  . Ảnh chỉ hiển thị riêng cho người thu để đối chiếu.
                 </p>
               </div>
 
@@ -521,10 +614,7 @@ export function PayerStepForm({
                       <ImagePlus className="h-5 w-5" />
                     </div>
                     <div className="text-sm font-medium text-slate-100">
-                      Bấm để chọn ảnh chụp màn hình bill
-                    </div>
-                    <div className="text-xs text-slate-400">
-                      Hỗ trợ kéo thả hoặc dán trực tiếp (Ctrl+V) · Tối đa 10MB
+                      Chọn, kéo thả hoặc dán (Ctrl+V) ảnh bill
                     </div>
                   </label>
                 )}

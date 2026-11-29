@@ -375,7 +375,8 @@ export function PublicFundClient({
             <PayerStepForm
               slug={fund.slug}
               amountPerPerson={fund.amount_per_person}
-              unpaidSuggestions={unpaidMembers}
+              expectedMembers={fund.expected_members}
+              paidNames={sortedSubmissions.map((s) => s.payer_name)}
               onSubmitted={handleSubmitted}
             />
 

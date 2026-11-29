@@ -1,4 +1,5 @@
 import { GoogleGenAI } from "@google/genai";
+import { parseMemberList } from "@/lib/vietnamese";
 import type { BillVerificationResult, QrMetadata } from "@/types/fund";
 
 const MODEL_FALLBACKS = ["gemini-3.5-flash-lite", "gemini-4-hydrogen"] as const;
@@ -8,11 +9,15 @@ export function isAiVerificationEnabled(): boolean {
   return Boolean(process.env.GEMINI_API_KEY?.trim());
 }
 
-function getGeminiClient(): GoogleGenAI | null {
-  if (!isAiVerificationEnabled()) return null;
+function createGeminiClientFromEnv(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) return null;
   return new GoogleGenAI({ apiKey, apiVersion: "v1beta" });
+}
+
+function getGeminiClient(): GoogleGenAI | null {
+  if (!isAiVerificationEnabled()) return null;
+  return createGeminiClientFromEnv();
 }
 
 function parseJsonSafe<T>(raw: string | null | undefined): T | null {
@@ -285,6 +290,67 @@ export async function verifyPaymentProof(
       matchesAmount: true,
       status: "needs_review",
       note: "Lỗi kết nối AI — cần người thu kiểm tra thủ công",
+    };
+  }
+}
+
+export async function extractMembersFromImage(
+  base64Data: string,
+  mimeType: string
+): Promise<{ members: string[]; error?: string }> {
+  const ai = createGeminiClientFromEnv();
+  if (!ai) {
+    return {
+      members: [],
+      error: "Chưa cấu hình GEMINI_API_KEY để đọc ảnh danh sách.",
+    };
+  }
+
+  try {
+    const outputText = await runVisionJsonInteraction(
+      ai,
+      [
+        "Đây là ảnh chụp danh sách thành viên (bảng Excel/Google Sheets, danh sách lớp, tin nhắn nhóm Zalo, hoặc giấy viết/in tay).",
+        "Hãy trích xuất TẤT CẢ họ và tên thành viên xuất hiện trong ảnh và trả về JSON theo schema { \"members\": string[] }.",
+        "Quy tắc bắt buộc:",
+        "- Chỉ lấy TÊN NGƯỜI đầy đủ, giữ nguyên dấu tiếng Việt chính xác.",
+        "- Bỏ qua số thứ tự (1., 02...), tiêu đề cột (STT, Họ và tên, Lớp, Mã SV, Ghi chú...), số điện thoại, ngày tháng, email, ký hiệu đánh dấu.",
+        "- Không bịa thêm tên không có trong ảnh. Nếu ảnh quá mờ không đọc được tên nào, trả về mảng rỗng [].",
+      ].join("\n"),
+      base64Data,
+      mimeType,
+      {
+        type: "object",
+        properties: {
+          members: {
+            type: "array",
+            items: { type: "string" },
+          },
+        },
+        required: ["members"],
+      }
+    );
+
+    const parsed = parseJsonSafe<{ members?: unknown }>(outputText);
+    const rawList = Array.isArray(parsed?.members)
+      ? parsed.members.filter((m): m is string => typeof m === "string")
+      : [];
+
+    const cleaned = parseMemberList(rawList.join("\n"));
+    if (cleaned.length === 0) {
+      return {
+        members: [],
+        error:
+          "Không đọc được tên thành viên nào từ ảnh. Hãy thử ảnh rõ nét và cắt gọn phần danh sách hơn.",
+      };
+    }
+
+    return { members: cleaned };
+  } catch (error) {
+    console.error("[gemini.extractMembersFromImage] error:", error);
+    return {
+      members: [],
+      error: "AI đang bận hoặc gặp lỗi khi đọc ảnh. Vui lòng thử lại sau giây lát.",
     };
   }
 }

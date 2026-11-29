@@ -6,19 +6,18 @@ import {
   AlertCircle,
   Calendar,
   Check,
-  ChevronDown,
   Copy,
   ExternalLink,
   ImagePlus,
   Loader2,
   Lock,
   Plus,
+  ScanText,
   Sparkles,
   Trash2,
   Users,
 } from "lucide-react";
 import { compressImageFile } from "@/lib/image-compress";
-import { PROOF_RETENTION_DAYS } from "@/lib/retention";
 import {
   formatDateTimeVN,
   formatVND,
@@ -73,8 +72,15 @@ export function CreateFundForm() {
   const [amountInput, setAmountInput] = useState("");
   const [targetPeopleInput, setTargetPeopleInput] = useState("");
   const [description, setDescription] = useState("");
-  const [membersOpen, setMembersOpen] = useState(false);
   const [expectedMembersRaw, setExpectedMembersRaw] = useState("");
+
+  const [extractingMembers, setExtractingMembers] = useState(false);
+  const [membersExtractError, setMembersExtractError] = useState<string | null>(
+    null
+  );
+  const [membersExtractCount, setMembersExtractCount] = useState<number | null>(
+    null
+  );
 
   const [qrFile, setQrFile] = useState<File | null>(null);
   const [qrPreview, setQrPreview] = useState<string | null>(null);
@@ -97,10 +103,11 @@ export function CreateFundForm() {
   const peopleId = useId();
   const descId = useId();
   const qrInputId = useId();
-  const membersPanelId = useId();
   const membersTextareaId = useId();
+  const membersPhotoInputId = useId();
 
   const titleRef = useRef<HTMLInputElement | null>(null);
+  const membersPhotoRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     setRecentFunds(loadSavedFunds());
@@ -160,6 +167,66 @@ export function CreateFundForm() {
     return () => window.removeEventListener("paste", handlePaste);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [created, qrPreview]);
+
+  const handleExtractMembersFromPhoto = async (file: File | null) => {
+    if (!file || extractingMembers) return;
+    if (!file.type.startsWith("image/")) {
+      setMembersExtractError("Vui lòng chọn tệp ảnh danh sách.");
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setMembersExtractError("Ảnh không được vượt quá 10MB.");
+      return;
+    }
+
+    setExtractingMembers(true);
+    setMembersExtractError(null);
+    setMembersExtractCount(null);
+
+    try {
+      const compressed = await compressImageFile(file, {
+        maxDimension: 1600,
+        quality: 0.88,
+      });
+
+      const body = new FormData();
+      body.append("imageFile", compressed);
+
+      const res = await fetch("/api/extract-members", {
+        method: "POST",
+        body,
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        setMembersExtractError(
+          data.error || "Không thể đọc danh sách từ ảnh này."
+        );
+        return;
+      }
+
+      const extracted = Array.isArray(data.members)
+        ? (data.members as string[])
+        : [];
+      const merged = parseMemberList(
+        [expectedMembersRaw, extracted.join("\n")].filter(Boolean).join("\n")
+      );
+
+      setExpectedMembersRaw(merged.join("\n"));
+      setMembersExtractCount(extracted.length);
+
+      if (!targetPeopleInput.trim() && merged.length > 0) {
+        setTargetPeopleInput(String(merged.length));
+      }
+    } catch {
+      setMembersExtractError("Lỗi kết nối khi đọc ảnh danh sách.");
+    } finally {
+      setExtractingMembers(false);
+      if (membersPhotoRef.current) {
+        membersPhotoRef.current.value = "";
+      }
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -246,6 +313,8 @@ export function CreateFundForm() {
     setTargetPeopleInput("");
     setDescription("");
     setExpectedMembersRaw("");
+    setMembersExtractCount(null);
+    setMembersExtractError(null);
     if (qrPreview) URL.revokeObjectURL(qrPreview);
     setQrFile(null);
     setQrPreview(null);
@@ -306,7 +375,7 @@ export function CreateFundForm() {
                 {created.fund.title}
               </h2>
               <p className="mt-1 text-xs text-slate-400 tabular-nums">
-                Mục tiêu: {formatVND(created.fund.amount_per_person)} / người ·{" "}
+                {formatVND(created.fund.amount_per_person)} / người ·{" "}
                 {created.fund.target_people} người (tổng{" "}
                 {formatVND(
                   created.fund.amount_per_person * created.fund.target_people
@@ -320,7 +389,7 @@ export function CreateFundForm() {
             <div className="rounded-xl border border-sky-400/30 bg-sky-500/10 p-4">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-slate-100">
-                  1. Link công khai (gửi vào nhóm để mọi người nộp tiền)
+                  1. Link công khai
                 </span>
                 <Link
                   href={`/f/${created.slug}`}
@@ -362,7 +431,7 @@ export function CreateFundForm() {
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-100">
                   <Lock className="h-3.5 w-3.5 text-slate-400" />
-                  2. Link quản trị bí mật (chỉ bạn giữ để xem ảnh bill &amp; duyệt)
+                  2. Link quản trị bí mật
                 </span>
                 <Link
                   href={`/f/${created.slug}/admin?token=${created.adminToken}`}
@@ -399,7 +468,7 @@ export function CreateFundForm() {
                 </button>
               </div>
               <p className="mt-2 text-[11px] text-slate-400">
-                Link quản trị đã được lưu tự động trên trình duyệt này, nhưng bạn nên copy lưu lại để dùng trên thiết bị khác. Lưu ý: ảnh bill người nộp sẽ tự động xóa sau {PROOF_RETENTION_DAYS} ngày kể từ lúc tạo link (danh sách tên &amp; số tiền vẫn được giữ nguyên).
+                Nên copy lưu lại để xem bill và quản lý trên thiết bị khác.
               </p>
             </div>
           </div>
@@ -411,7 +480,7 @@ export function CreateFundForm() {
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#1E2D4A] bg-[#0B1221] px-3.5 py-2 text-xs font-medium text-slate-200 transition hover:bg-[#16223A] active:scale-[0.98]"
             >
               <Plus className="h-3.5 w-3.5" />
-              Tạo đợt thu tiền mới
+              Tạo đợt thu mới
             </button>
           </div>
         </div>
@@ -428,11 +497,8 @@ export function CreateFundForm() {
         >
           <div className="mb-2.5 flex items-center justify-between">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Đợt thu gần đây của bạn
+              Đợt thu gần đây
             </h2>
-            <span className="text-[11px] text-slate-500">
-              Lưu trên trình duyệt này
-            </span>
           </div>
           {recentError && (
             <div
@@ -529,13 +595,10 @@ export function CreateFundForm() {
         noValidate
         className="rounded-2xl border border-[#1E2D4A] bg-[#0F172A]/95 p-6 shadow-lg shadow-black/25 space-y-5"
       >
-        <div className="border-b border-[#1E2D4A] pb-4">
+        <div className="border-b border-[#1E2D4A] pb-3.5">
           <h2 className="text-base font-semibold text-slate-100">
             Tạo link thu tiền mới
           </h2>
-          <p className="mt-1 text-xs text-slate-400">
-            Không cần đăng nhập. Tải ảnh QR, đặt mức thu và gửi link cho cả nhóm xác nhận.
-          </p>
         </div>
 
         {error && (
@@ -628,7 +691,7 @@ export function CreateFundForm() {
             />
             {totalTarget > 0 && (
               <div className="mt-1 text-xs text-slate-400 tabular-nums">
-                Tổng quỹ mục tiêu:{" "}
+                Tổng quỹ:{" "}
                 <span className="font-semibold text-slate-100">
                   {formatVND(totalTarget)}
                 </span>
@@ -637,7 +700,7 @@ export function CreateFundForm() {
           </div>
         </div>
 
-        {/* QR Upload + Live Ticker Preview */}
+        {/* QR Upload */}
         <div>
           <label
             htmlFor={qrInputId}
@@ -645,9 +708,6 @@ export function CreateFundForm() {
           >
             Ảnh mã QR nhận tiền <span className="text-rose-400">*</span>
           </label>
-          <p className="mt-0.5 text-xs text-slate-400">
-            Hệ thống sẽ gắn nhãn số tiền cố định lên khung QR để người gửi chuyển đúng mức thu.
-          </p>
 
           <div
             onDragOver={(e) => {
@@ -676,8 +736,8 @@ export function CreateFundForm() {
             />
 
             {qrPreview ? (
-              <div className="flex flex-col items-center gap-3 sm:flex-row sm:items-start">
-                <div className="relative w-40 shrink-0 overflow-hidden rounded-xl border border-slate-700 bg-white p-2 shadow-xs">
+              <div className="flex items-center gap-4">
+                <div className="relative w-28 shrink-0 overflow-hidden rounded-xl border border-slate-700 bg-white p-1.5 shadow-xs">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={qrPreview}
@@ -685,53 +745,124 @@ export function CreateFundForm() {
                     className="aspect-square w-full object-contain"
                   />
                   {numericAmount > 0 && (
-                    <span className="absolute top-2 right-2 rounded-md bg-blue-600 px-1.5 py-0.5 text-[11px] font-semibold text-white tabular-nums shadow-xs">
+                    <span className="absolute top-1.5 right-1.5 rounded bg-blue-600 px-1.5 py-0.5 text-[10px] font-semibold text-white tabular-nums shadow-xs">
                       {formatVND(numericAmount)}
                     </span>
                   )}
                 </div>
-                <div className="space-y-2 text-xs text-slate-400">
-                  <div className="font-semibold text-slate-100">
-                    Xem trước thẻ QR nhận tiền
-                  </div>
-                  <p>
-                    {numericAmount > 0 ? (
-                      <>
-                        Người nộp sẽ luôn nhìn thấy mã QR nhỏ gọn kèm mức tiền{" "}
-                        <span className="font-semibold text-sky-300 tabular-nums">
-                          {formatVND(numericAmount)}
-                        </span>{" "}
-                        trong suốt quá trình điền tên và gửi bill.
-                      </>
-                    ) : (
-                      "Nhập số tiền mỗi người ở trên để hiển thị nhãn số tiền trên thẻ QR."
-                    )}
-                  </p>
-                  <label
-                    htmlFor={qrInputId}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#1E2D4A] bg-[#0F172A] px-3 py-1.5 font-medium text-slate-200 hover:bg-[#16223A]"
-                  >
-                    Đổi ảnh QR khác
-                  </label>
-                </div>
+                <label
+                  htmlFor={qrInputId}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#1E2D4A] bg-[#0F172A] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-[#16223A]"
+                >
+                  Đổi ảnh QR khác
+                </label>
               </div>
             ) : (
               <label
                 htmlFor={qrInputId}
-                className="flex cursor-pointer flex-col items-center justify-center gap-2 py-5 text-center"
+                className="flex cursor-pointer flex-col items-center justify-center gap-2 py-4 text-center"
               >
-                <div className="flex h-11 w-11 items-center justify-center rounded-full border border-sky-400/30 bg-sky-500/10 text-sky-400">
+                <div className="flex h-10 w-10 items-center justify-center rounded-full border border-sky-400/30 bg-sky-500/10 text-sky-400">
                   <ImagePlus className="h-5 w-5" />
                 </div>
                 <div className="text-sm font-medium text-slate-100">
-                  Tải ảnh mã QR ngân hàng hoặc ví điện tử
-                </div>
-                <div className="text-xs text-slate-400">
-                  Bấm để chọn ảnh, kéo thả hoặc dán trực tiếp (Ctrl+V) · Tối đa 10MB
+                  Chọn, kéo thả hoặc dán (Ctrl+V) ảnh mã QR
                 </div>
               </label>
             )}
           </div>
+        </div>
+
+        {/* Member Roster Section (Manual or AI Image Extraction) */}
+        <div className="rounded-xl border border-[#1E2D4A] bg-[#0B1221] p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label
+              htmlFor={membersTextareaId}
+              className="inline-flex items-center gap-2 text-sm font-medium text-slate-200"
+            >
+              <Users className="h-4 w-4 text-sky-400" />
+              <span>
+                Danh sách thành viên
+                {parsedMembersCount > 0 ? ` (${parsedMembersCount} người)` : ""}
+              </span>
+            </label>
+
+            <div className="flex items-center gap-2">
+              {parsedMembersCount > 0 && numericPeople !== parsedMembersCount && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setTargetPeopleInput(String(parsedMembersCount))
+                  }
+                  className="rounded-lg border border-sky-400/30 bg-sky-500/10 px-2.5 py-1 text-[11px] font-medium text-sky-300 hover:bg-sky-500/20 tabular-nums"
+                >
+                  Đặt số người = {parsedMembersCount}
+                </button>
+              )}
+
+              <input
+                ref={membersPhotoRef}
+                id={membersPhotoInputId}
+                type="file"
+                accept="image/*"
+                className="sr-only"
+                onChange={(e) =>
+                  handleExtractMembersFromPhoto(e.target.files?.[0] ?? null)
+                }
+              />
+              <label
+                htmlFor={membersPhotoInputId}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-sky-400/40 bg-sky-500/15 px-3 py-1.5 text-xs font-medium text-sky-200 transition hover:bg-sky-500/25 ${
+                  extractingMembers ? "pointer-events-none opacity-60" : ""
+                }`}
+              >
+                {extractingMembers ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>AI đang đọc ảnh...</span>
+                  </>
+                ) : (
+                  <>
+                    <ScanText className="h-3.5 w-3.5" />
+                    <span>Đọc từ ảnh danh sách (AI)</span>
+                  </>
+                )}
+              </label>
+            </div>
+          </div>
+
+          <p className="text-[11px] text-slate-400">
+            Người nộp sẽ chọn đúng tên mình từ danh sách này. Nếu tải ảnh lên, vui lòng gửi ảnh nhìn rõ tên các thành viên để AI đọc chính xác.
+          </p>
+
+          {membersExtractError && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300"
+            >
+              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>{membersExtractError}</span>
+            </div>
+          )}
+
+          {membersExtractCount !== null && !membersExtractError && (
+            <div className="flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-300">
+              <Check className="h-3.5 w-3.5 shrink-0" />
+              <span>
+                Đã đọc {membersExtractCount} tên từ ảnh — kiểm tra lại bên dưới nếu cần chỉnh sửa.
+              </span>
+            </div>
+          )}
+
+          <textarea
+            id={membersTextareaId}
+            name="expectedMembers"
+            rows={4}
+            value={expectedMembersRaw}
+            onChange={(e) => setExpectedMembersRaw(e.target.value)}
+            placeholder={"Nhập mỗi người 1 dòng hoặc dùng nút đọc từ ảnh ở trên:\nNguyễn Văn An\nTrần Thị Bình\nLê Hoàng Cường"}
+            className="block w-full rounded-xl border border-[#1E2D4A] bg-[#070D19] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
+          />
         </div>
 
         <div>
@@ -739,7 +870,7 @@ export function CreateFundForm() {
             htmlFor={descId}
             className="block text-sm font-medium text-slate-200"
           >
-            Ghi chú cho người chuyển (tùy chọn)
+            Ghi chú chuyển khoản (tùy chọn)
           </label>
           <input
             id={descId}
@@ -748,85 +879,28 @@ export function CreateFundForm() {
             maxLength={240}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="VD: Nội dung CK: Tên + Quy lop T11 (hạn cuối Chủ Nhật)"
+            placeholder="VD: Nội dung CK: Tên + Quy lop T11"
             className="mt-1.5 block w-full rounded-xl border border-[#1E2D4A] bg-[#0B1221] px-3.5 py-2.5 text-base text-slate-100 placeholder:text-slate-500 transition focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
           />
         </div>
 
-        {/* Collapsible expected members list */}
-        <div className="rounded-xl border border-[#1E2D4A] bg-[#0B1221]">
-          <button
-            type="button"
-            aria-expanded={membersOpen}
-            aria-controls={membersPanelId}
-            onClick={() => setMembersOpen((prev) => !prev)}
-            className="flex w-full items-center justify-between px-4 py-3 text-left text-xs font-medium text-slate-200"
-          >
-            <span className="inline-flex items-center gap-2">
-              <Users className="h-4 w-4 text-sky-400" />
-              <span>
-                Danh sách thành viên cần thu (tùy chọn
-                {parsedMembersCount > 0 ? ` — ${parsedMembersCount} người` : ""})
-              </span>
-            </span>
-            <ChevronDown
-              className={`h-4 w-4 text-slate-400 transition-transform ${
-                membersOpen ? "rotate-180" : ""
-              }`}
-            />
-          </button>
-
-          {membersOpen && (
-            <div
-              id={membersPanelId}
-              className="border-t border-[#1E2D4A] px-4 py-3 space-y-2"
-            >
-              <label
-                htmlFor={membersTextareaId}
-                className="block text-xs text-slate-400"
-              >
-                Dán nhanh danh sách tên (mỗi người 1 dòng hoặc cách nhau bởi dấu phẩy). Web sẽ tự liệt kê mục{" "}
-                <span className="font-medium text-slate-200">Chưa nộp</span> và tạo nút copy danh sách gọn gàng.
-              </label>
-              <textarea
-                id={membersTextareaId}
-                name="expectedMembers"
-                rows={4}
-                value={expectedMembersRaw}
-                onChange={(e) => setExpectedMembersRaw(e.target.value)}
-                placeholder={"Nguyễn Văn An\nTrần Thị Bình\nLê Hoàng Cường"}
-                className="block w-full rounded-xl border border-[#1E2D4A] bg-[#070D19] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
-              />
-            </div>
+        <button
+          type="submit"
+          disabled={submitting}
+          className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 px-5 py-3 text-sm font-semibold text-white shadow-sm shadow-blue-950/50 transition hover:from-blue-500 hover:to-sky-400 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {submitting ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" />
+              <span>Đang tạo link thu tiền...</span>
+            </>
+          ) : (
+            <>
+              <Sparkles className="h-4 w-4" />
+              <span>Tạo link thu tiền ngay</span>
+            </>
           )}
-        </div>
-
-        <div className="space-y-2.5 pt-1">
-          <p className="text-[11px] leading-relaxed text-slate-400">
-            Lưu ý bảo mật &amp; lưu trữ: Ảnh tải lên được tự động nén nhẹ. Ảnh bill của người nộp chỉ hiển thị ở trang quản trị và sẽ tự động xóa sau{" "}
-            <span className="font-medium text-slate-200">
-              {PROOF_RETENTION_DAYS} ngày
-            </span>{" "}
-            kể từ lúc tạo link (danh sách tên và số tiền đã nộp vẫn được giữ nguyên).
-          </p>
-          <button
-            type="submit"
-            disabled={submitting}
-            className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 px-5 py-3 text-sm font-semibold text-white shadow-sm shadow-blue-950/50 transition hover:from-blue-500 hover:to-sky-400 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {submitting ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                <span>Đang tạo link thu tiền...</span>
-              </>
-            ) : (
-              <>
-                <Sparkles className="h-4 w-4" />
-                <span>Tạo link thu tiền ngay</span>
-              </>
-            )}
-          </button>
-        </div>
+        </button>
       </form>
     </div>
   );
