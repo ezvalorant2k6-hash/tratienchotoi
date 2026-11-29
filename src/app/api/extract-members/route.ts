@@ -42,7 +42,7 @@ export async function POST(req: NextRequest) {
 
     const result = await extractMembersFromImage(base64, mimeType);
     if (result.error) {
-      const status = result.error.includes("GEMINI_API_KEY") ? 503 : 422;
+      const status = result.error.includes("API key AI") ? 503 : 422;
       return NextResponse.json({ error: result.error }, { status });
     }
 
