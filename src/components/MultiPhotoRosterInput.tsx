@@ -178,7 +178,7 @@ export function MultiPhotoRosterInput({
       </div>
 
       {stagedImages.length > 0 && (
-        <div className="space-y-2 rounded-xl border border-[#1E2D4A] bg-[#0B1221] p-2.5">
+        <div className="space-y-2 rounded-xl border border-slate-800 bg-[#091020] p-2.5">
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
             {stagedImages.map((img, idx) => (
               <div

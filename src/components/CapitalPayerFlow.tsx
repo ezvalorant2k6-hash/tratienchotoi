@@ -396,7 +396,7 @@ export function CapitalPayerFlow({
                   if (error) setError(null);
                 }}
                 placeholder="Nhập số tiền bạn chuyển"
-                className="mt-1.5 block w-full rounded-xl border border-[#1E2D4A] bg-[#0B1221] px-3.5 py-2.5 text-base font-semibold text-slate-100 tabular-nums placeholder:text-slate-500 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
+                className="mt-1.5 block w-full rounded-xl border border-[slate-800] bg-[#091020] px-3.5 py-2.5 text-base font-semibold text-slate-100 tabular-nums placeholder:text-slate-500 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
               />
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <button
@@ -419,7 +419,7 @@ export function CapitalPayerFlow({
                         )
                       )
                     }
-                    className="rounded-lg border border-[#1E2D4A] bg-[#0B1221] px-2.5 py-1 text-xs font-medium text-slate-300 hover:border-sky-400/40 tabular-nums cursor-pointer"
+                    className="rounded-lg border border-[slate-800] bg-[#091020] px-2.5 py-1 text-xs font-medium text-slate-300 hover:border-sky-400/40 tabular-nums cursor-pointer"
                   >
                     Trả 50%
                   </button>
@@ -454,7 +454,7 @@ export function CapitalPayerFlow({
                 className={`mt-1.5 rounded-xl border-2 border-dashed p-4 transition ${
                   isDragging
                     ? "border-sky-400 bg-sky-500/10"
-                    : "border-[#2A3B5E] bg-[#0B1221]/80 hover:border-sky-400/60"
+                    : "border-[#2A3B5E] bg-[#091020]/80 hover:border-sky-400/60"
                 }`}
               >
                 <input
@@ -532,7 +532,7 @@ export function CapitalPayerFlow({
             transition={{ duration: 0.2, ease: "easeOut" }}
             className="flex flex-col items-center py-4 text-center space-y-4"
           >
-            <div className="relative h-20 w-20 overflow-hidden rounded-2xl border border-emerald-400/40 bg-[#0B1221] shadow-md">
+            <div className="relative h-20 w-20 overflow-hidden rounded-2xl border border-emerald-400/40 bg-[#091020] shadow-md">
               <Image
                 src="/mascot-cat.png"
                 alt="Mèo chibi chúc mừng"

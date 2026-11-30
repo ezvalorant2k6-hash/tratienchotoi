@@ -218,7 +218,7 @@ export function PublicFundClient({
             {savedAdminToken && (
               <Link
                 href={`/f/${fund.slug}/admin?token=${savedAdminToken}`}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#1E2D4A] bg-[#0F172A] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-[#16223A]"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[slate-800] bg-[#0F172A] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-[#16223A]"
               >
                 <Lock className="h-3.5 w-3.5 text-slate-400" />
                 <span>Quản trị</span>
@@ -227,7 +227,7 @@ export function PublicFundClient({
             <button
               type="button"
               onClick={handleCopyPublicLink}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#1E2D4A] bg-[#0F172A] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-[#16223A] active:scale-[0.98]"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[slate-800] bg-[#0F172A] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-[#16223A] active:scale-[0.98]"
             >
               {copiedLink ? (
                 <>
@@ -301,7 +301,7 @@ export function PublicFundClient({
               type="button"
               onClick={handleRefresh}
               disabled={refreshing}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#1E2D4A] bg-[#0B1221] px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:bg-[#16223A] hover:text-white cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[slate-800] bg-[#091020] px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:bg-[#16223A] hover:text-white cursor-pointer"
               aria-label="Làm mới danh sách"
             >
               <RefreshCw
@@ -336,7 +336,7 @@ export function PublicFundClient({
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-label="Tiến độ thu quỹ"
-                className="relative h-2.5 w-full overflow-hidden rounded-full bg-[#0B1221]"
+                className="relative h-2.5 w-full overflow-hidden rounded-full bg-[#091020]"
               >
                 <motion.div
                   className="relative h-full overflow-hidden rounded-full bg-gradient-to-r from-blue-500 to-sky-400"
@@ -351,7 +351,7 @@ export function PublicFundClient({
               </div>
             </div>
           ) : (
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#1E2D4A] pt-3 text-xs text-slate-400 tabular-nums">
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[slate-800] pt-3 text-xs text-slate-400 tabular-nums">
               <span>Chọn tên của bạn bên dưới để xem dư nợ và gửi bill.</span>
               <span className="font-medium text-slate-200">
                 {sortedSubmissions.length} lượt đã nộp

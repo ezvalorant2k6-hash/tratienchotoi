@@ -11,7 +11,7 @@ export function HeroAssistant() {
   return (
     <section
       aria-label="Giới thiệu trợ lý thu quỹ"
-      className="relative mb-4 overflow-hidden rounded-2xl border border-slate-700/60 bg-[#0F172A]/95 p-4 shadow-xl shadow-black/30 backdrop-blur-sm sm:p-5"
+      className="relative mb-4 overflow-hidden rounded-2xl border border-slate-700/60 bg-[#0F172A]/95 p-4 shadow-xl shadow-black/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] backdrop-blur-sm sm:p-5"
     >
       <BorderBeam durationSec={8} />
       <div

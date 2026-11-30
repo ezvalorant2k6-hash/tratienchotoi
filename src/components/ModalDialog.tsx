@@ -70,16 +70,16 @@ export function ModalDialog({
       ref={dialogRef}
       {...({ closedby: "any" } as Record<string, string>)}
       aria-labelledby={titleId}
-      className={`m-auto w-[calc(100%-2rem)] ${maxWidthClass} rounded-2xl border border-[#1E2D4A] bg-[#0F172A] p-0 text-slate-100 shadow-2xl backdrop:bg-black/70 backdrop:backdrop-blur-xs`}
+      className={`m-auto w-[calc(100%-2rem)] ${maxWidthClass} rounded-2xl border border-slate-700/60 bg-[#0F172A] p-0 text-slate-100 shadow-2xl shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] backdrop:bg-black/75 backdrop:backdrop-blur-xs`}
     >
-      <div className="flex items-center justify-between border-b border-[#1E2D4A] px-4 py-3">
+      <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
         <h2 id={titleId} className="text-sm font-semibold text-slate-100">
           {title}
         </h2>
         <button
           type="button"
           onClick={() => dialogRef.current?.close()}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-800 hover:text-slate-100"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-800 hover:text-slate-100 cursor-pointer"
           aria-label="Đóng cửa sổ"
         >
           <X className="h-4 w-4" />

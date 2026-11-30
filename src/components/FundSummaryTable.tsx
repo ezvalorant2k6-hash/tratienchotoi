@@ -72,8 +72,8 @@ export function FundSummaryTable({
   return (
     <div className="space-y-4">
       {/* Screenshot-friendly Paid List */}
-      <section className="overflow-hidden rounded-2xl border border-[#1E2D4A] bg-[#0F172A]/95 shadow-lg shadow-black/25">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1E2D4A] px-4 py-3">
+      <section className="overflow-hidden rounded-2xl border border-slate-700/60 bg-[#0F172A]/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] shadow-lg shadow-black/25">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[slate-800] px-4 py-3">
           <div className="flex items-center gap-2">
             <h2
               id={tableHeadingId}
@@ -103,7 +103,7 @@ export function FundSummaryTable({
           >
             <table className="w-full border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-[#1E2D4A] bg-[#0B1221] text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                <tr className="border-b border-[slate-800] bg-[#091020] text-[11px] font-medium uppercase tracking-wider text-slate-400">
                   <th scope="col" className="w-10 px-4 py-2.5 tabular-nums">
                     #
                   </th>
@@ -121,7 +121,7 @@ export function FundSummaryTable({
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#1E2D4A]/70">
+              <tbody className="divide-y divide-[slate-800]/70">
                 {submissions.map((sub, idx) => {
                   const isHighlighted = highlightSubmissionId === sub.id;
                   return (
@@ -168,14 +168,14 @@ export function FundSummaryTable({
 
       {/* Unpaid list */}
       {expectedCount > 0 && (
-        <section className="rounded-2xl border border-[#1E2D4A] bg-[#0F172A]/95 p-4 shadow-lg shadow-black/25">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#1E2D4A]">
+        <section className="rounded-2xl border border-slate-700/60 bg-[#0F172A]/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] p-4 shadow-lg shadow-black/25">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[slate-800]">
             <div className="flex items-center gap-2">
               <Users className="h-4 w-4 text-sky-400" />
               <h3 className="text-sm font-semibold text-slate-100">
                 Chưa nộp
               </h3>
-              <span className="rounded-full bg-[#0B1221] border border-[#1E2D4A] px-2 py-0.5 text-xs font-medium text-slate-300 tabular-nums">
+              <span className="rounded-full bg-[#091020] border border-[slate-800] px-2 py-0.5 text-xs font-medium text-slate-300 tabular-nums">
                 {unpaidMembers.length}
               </span>
             </div>
@@ -184,7 +184,7 @@ export function FundSummaryTable({
               <button
                 type="button"
                 onClick={handleCopyUnpaid}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#1E2D4A] bg-[#0B1221] px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-[#16223A] active:scale-[0.98]"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[slate-800] bg-[#091020] px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-[#16223A] active:scale-[0.98]"
               >
                 {copiedUnpaid ? (
                   <>
@@ -211,7 +211,7 @@ export function FundSummaryTable({
               {unpaidMembers.map((name) => (
                 <span
                   key={name}
-                  className="inline-flex items-center rounded-lg border border-[#1E2D4A] bg-[#0B1221] px-2.5 py-1 text-xs text-slate-300"
+                  className="inline-flex items-center rounded-lg border border-[slate-800] bg-[#091020] px-2.5 py-1 text-xs text-slate-300"
                 >
                   {name}
                 </span>
