@@ -35,8 +35,22 @@ body {
   animation: shimmer 2.4s ease-in-out infinite;
 }
 
+@keyframes border-beam-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-border-beam {
+  animation: border-beam-spin 7s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .animate-shimmer {
+  .animate-shimmer,
+  .animate-border-beam {
     animation: none;
   }
 }

@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { motion, useReducedMotion } from "framer-motion";
+import { BorderBeam } from "@/components/magic/BorderBeam";
 
 export function HeroAssistant() {
   const prefersReducedMotion = useReducedMotion();
@@ -11,6 +12,7 @@ export function HeroAssistant() {
       aria-label="Giới thiệu trợ lý thu quỹ"
       className="relative mb-5 overflow-hidden rounded-2xl border border-[#1E2D4A] bg-[#0F172A]/90 p-4 shadow-lg shadow-black/25 backdrop-blur-sm sm:p-5"
     >
+      <BorderBeam durationSec={8} />
       <div
         aria-hidden="true"
         className="pointer-events-none absolute -top-14 -right-10 h-48 w-48 rounded-full bg-[radial-gradient(circle,rgba(56,189,248,0.18),transparent_70%)]"

@@ -1,6 +1,9 @@
 import Link from "next/link";
 import {
+  computeCapitalMemberSummaries,
   getFundBySlug,
+  listCapitalDebtLogs,
+  listCapitalMembers,
   listSubmissionsByFundId,
   purgeExpiredProofsForFund,
   toPublicFund,
@@ -65,7 +68,11 @@ export default async function AdminFundPage({
 
   await purgeExpiredProofsForFund(fund);
 
-  const submissions = await listSubmissionsByFundId(fund.id);
+  const [submissions, rawCapitalMembers, debtLogs] = await Promise.all([
+    listSubmissionsByFundId(fund.id),
+    fund.mode === "capital" ? listCapitalMembers(fund.id) : Promise.resolve([]),
+    fund.mode === "capital" ? listCapitalDebtLogs(fund.id) : Promise.resolve([]),
+  ]);
   const sorted = sortByVietnameseLastName(submissions, (s) => s.payer_name);
   const adminSubmissions: AdminSubmission[] = sorted.map((sub) => ({
     ...toPublicSubmission(sub),
@@ -77,10 +84,17 @@ export default async function AdminFundPage({
     proof_expired: !sub.proof_image_path,
   }));
 
+  const capitalMembers =
+    fund.mode === "capital"
+      ? computeCapitalMemberSummaries(rawCapitalMembers, submissions)
+      : [];
+
   return (
     <AdminFundClient
       initialFund={toPublicFund(fund)}
       initialSubmissions={adminSubmissions}
+      initialCapitalMembers={capitalMembers}
+      initialDebtLogs={debtLogs}
       adminToken={token}
     />
   );

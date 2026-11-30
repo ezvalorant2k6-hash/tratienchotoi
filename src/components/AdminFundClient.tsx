@@ -18,6 +18,7 @@ import {
   Trash2,
   Users,
 } from "lucide-react";
+import { toast } from "sonner";
 import {
   formatProofRetentionRemaining,
   isProofExpired,
@@ -30,24 +31,40 @@ import {
   formatVND,
   sortByVietnameseLastName,
 } from "@/lib/vietnamese";
-import type { AdminSubmission, PublicFund } from "@/types/fund";
+import type {
+  AdminSubmission,
+  CapitalDebtLog,
+  CapitalMemberSummary,
+  PublicFund,
+} from "@/types/fund";
+import { NumberTicker } from "@/components/magic/NumberTicker";
+import { AdminCapitalPanel } from "./AdminCapitalPanel";
 import { StatusBadge } from "./FundSummaryTable";
 import { ModalDialog } from "./ModalDialog";
 
 interface AdminFundClientProps {
   initialFund: PublicFund;
   initialSubmissions: AdminSubmission[];
+  initialCapitalMembers?: CapitalMemberSummary[];
+  initialDebtLogs?: CapitalDebtLog[];
   adminToken: string;
 }
 
 export function AdminFundClient({
   initialFund,
   initialSubmissions,
+  initialCapitalMembers = [],
+  initialDebtLogs = [],
   adminToken,
 }: AdminFundClientProps) {
   const [fund, setFund] = useState<PublicFund>(initialFund);
   const [submissions, setSubmissions] =
     useState<AdminSubmission[]>(initialSubmissions);
+  const [capitalMembers, setCapitalMembers] = useState<CapitalMemberSummary[]>(
+    initialCapitalMembers
+  );
+  const [debtLogs, setDebtLogs] = useState<CapitalDebtLog[]>(initialDebtLogs);
+  const isCapitalMode = fund.mode === "capital";
   const [copiedKey, setCopiedKey] = useState<
     "public" | "admin" | "unpaid" | null
   >(null);
@@ -116,6 +133,12 @@ export function AdminFundClient({
           const data = await res.json();
           setFund(data.fund);
           setSubmissions(data.submissions);
+          if (Array.isArray(data.capitalMembers)) {
+            setCapitalMembers(data.capitalMembers);
+          }
+          if (Array.isArray(data.debtLogs)) {
+            setDebtLogs(data.debtLogs);
+          }
         }
       } catch {
         // Ignore transient poll errors
@@ -135,9 +158,10 @@ export function AdminFundClient({
     try {
       await navigator.clipboard.writeText(value);
       setCopiedKey(key);
+      toast.success("Đã copy vào bộ nhớ tạm");
       setTimeout(() => setCopiedKey(null), 2000);
     } catch {
-      // Ignore clipboard failure
+      toast.error("Không thể copy tự động.");
     }
   };
 
@@ -153,6 +177,12 @@ export function AdminFundClient({
         const data = await res.json();
         setFund(data.fund);
         setSubmissions(data.submissions);
+        if (Array.isArray(data.capitalMembers)) {
+          setCapitalMembers(data.capitalMembers);
+        }
+        if (Array.isArray(data.debtLogs)) {
+          setDebtLogs(data.debtLogs);
+        }
       }
     } finally {
       setRefreshing(false);
@@ -177,6 +207,8 @@ export function AdminFundClient({
         setSubmissions((prev) =>
           prev.map((item) => (item.id === sub.id ? data.submission : item))
         );
+        if (isCapitalMode) await handleRefresh();
+        toast.success(`Đã duyệt bill của ${sub.payer_name}`);
       }
     } finally {
       setBusyId(null);
@@ -208,6 +240,8 @@ export function AdminFundClient({
           prev.map((item) => (item.id === sub.id ? data.submission : item))
         );
         setEditingId(null);
+        if (isCapitalMode) await handleRefresh();
+        toast.success("Đã cập nhật số tiền thực nhận");
       }
     } finally {
       setBusyId(null);
@@ -226,6 +260,8 @@ export function AdminFundClient({
       if (res.ok) {
         setSubmissions((prev) => prev.filter((item) => item.id !== subId));
         setConfirmDeleteId(null);
+        if (isCapitalMode) await handleRefresh();
+        toast.success("Đã xóa lượt nộp");
       }
     } finally {
       setBusyId(null);
@@ -279,6 +315,18 @@ export function AdminFundClient({
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const publicUrl = `${origin}/f/${fund.slug}`;
   const adminUrl = `${origin}/f/${fund.slug}/admin?token=${adminToken}`;
+
+  const capitalTotals = useMemo(() => {
+    let totalDebt = 0;
+    let totalPaid = 0;
+    let totalRemaining = 0;
+    for (const m of capitalMembers) {
+      totalDebt += m.total_debt;
+      totalPaid += m.paid_amount;
+      totalRemaining += m.remaining_debt;
+    }
+    return { totalDebt, totalPaid, totalRemaining };
+  }, [capitalMembers]);
 
   const createdAtLabel = useMemo(
     () => formatDateTimeVN(fund.created_at),
@@ -349,8 +397,9 @@ export function AdminFundClient({
                 )}
               </div>
               <p className="text-xs text-slate-400 tabular-nums">
-                Mức thu: {formatVND(fund.amount_per_person)} / người · Mục tiêu{" "}
-                {fund.target_people} người ({formatVND(targetTotal)})
+                {isCapitalMode
+                  ? `Chế độ Thu hồi vốn CTV · ${capitalMembers.length} cộng tác viên`
+                  : `Mức thu: ${formatVND(fund.amount_per_person)} / người · Mục tiêu ${fund.target_people} người (${formatVND(targetTotal)})`}
               </p>
             </div>
 
@@ -403,33 +452,70 @@ export function AdminFundClient({
             </div>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="rounded-xl border border-sky-400/30 bg-sky-500/10 p-3">
-              <div className="text-[11px] font-medium text-sky-300">Đã thu được</div>
-              <div className="mt-1 text-lg font-bold text-slate-100 tabular-nums">
-                {formatVND(totalCollected)}
+          {isCapitalMode ? (
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 p-3">
+                <div className="text-[11px] font-medium text-amber-300">
+                  Còn phải thu
+                </div>
+                <div className="mt-1 text-lg font-bold text-slate-100">
+                  <NumberTicker
+                    value={capitalTotals.totalRemaining}
+                    formatValue={formatVND}
+                  />
+                </div>
               </div>
-              <div className="mt-0.5 text-[11px] text-sky-300/80 tabular-nums">
-                {progressPercent}% mục tiêu ({formatVND(targetTotal)})
+              <div className="rounded-xl border border-[#1E2D4A] bg-[#0B1221] p-3">
+                <div className="text-[11px] text-slate-400">Đã thu hồi</div>
+                <div className="mt-1 text-lg font-semibold text-emerald-300">
+                  <NumberTicker
+                    value={capitalTotals.totalPaid}
+                    formatValue={formatVND}
+                  />
+                </div>
+              </div>
+              <div className="rounded-xl border border-[#1E2D4A] bg-[#0B1221] p-3">
+                <div className="text-[11px] text-slate-400">Tổng vốn giao</div>
+                <div className="mt-1 text-lg font-semibold text-slate-100">
+                  <NumberTicker
+                    value={capitalTotals.totalDebt}
+                    formatValue={formatVND}
+                  />
+                </div>
               </div>
             </div>
-            <div className="rounded-xl border border-[#1E2D4A] bg-[#0B1221] p-3">
-              <div className="text-[11px] text-slate-400">Số người đã nộp</div>
-              <div className="mt-1 text-lg font-semibold text-slate-100 tabular-nums">
-                {sortedSubmissions.length} / {fund.target_people}
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="rounded-xl border border-sky-400/30 bg-sky-500/10 p-3">
+                <div className="text-[11px] font-medium text-sky-300">Đã thu được</div>
+                <div className="mt-1 text-lg font-bold text-slate-100">
+                  <NumberTicker
+                    value={totalCollected}
+                    formatValue={formatVND}
+                  />
+                </div>
+                <div className="mt-0.5 text-[11px] text-sky-300/80 tabular-nums">
+                  {progressPercent}% mục tiêu ({formatVND(targetTotal)})
+                </div>
+              </div>
+              <div className="rounded-xl border border-[#1E2D4A] bg-[#0B1221] p-3">
+                <div className="text-[11px] text-slate-400">Số người đã nộp</div>
+                <div className="mt-1 text-lg font-semibold text-slate-100 tabular-nums">
+                  {sortedSubmissions.length} / {fund.target_people}
+                </div>
+              </div>
+              <div className="rounded-xl border border-[#1E2D4A] bg-[#0B1221] p-3">
+                <div className="text-[11px] text-slate-400">Cần kiểm tra tay</div>
+                <div
+                  className={`mt-1 text-lg font-semibold tabular-nums ${
+                    needsReviewCount > 0 ? "text-amber-300" : "text-emerald-300"
+                  }`}
+                >
+                  {needsReviewCount} lượt nộp
+                </div>
               </div>
             </div>
-            <div className="rounded-xl border border-[#1E2D4A] bg-[#0B1221] p-3">
-              <div className="text-[11px] text-slate-400">Cần kiểm tra tay</div>
-              <div
-                className={`mt-1 text-lg font-semibold tabular-nums ${
-                  needsReviewCount > 0 ? "text-amber-300" : "text-emerald-300"
-                }`}
-              >
-                {needsReviewCount} lượt nộp
-              </div>
-            </div>
-          </div>
+          )}
 
           <div className="flex items-center gap-2 rounded-xl border border-[#1E2D4A] bg-[#0B1221] px-3 py-2 text-xs text-slate-400">
             <Info className="h-3.5 w-3.5 shrink-0 text-sky-400" />
@@ -449,6 +535,20 @@ export function AdminFundClient({
             </span>
           </div>
         </section>
+
+        {isCapitalMode && (
+          <AdminCapitalPanel
+            slug={fund.slug}
+            adminToken={adminToken}
+            members={capitalMembers}
+            debtLogs={debtLogs}
+            onUpdated={(nextMembers, nextLogs) => {
+              setCapitalMembers(nextMembers);
+              setDebtLogs(nextLogs);
+            }}
+            onRefreshAll={handleRefresh}
+          />
+        )}
 
         {/* Admin Submissions Table */}
         <section className="overflow-hidden rounded-2xl border border-[#1E2D4A] bg-[#0F172A]/95 shadow-lg shadow-black/25">
@@ -647,7 +747,7 @@ export function AdminFundClient({
           )}
         </section>
 
-        {fund.expected_members.length > 0 && (
+        {!isCapitalMode && fund.expected_members.length > 0 && (
           <section className="rounded-2xl border border-[#1E2D4A] bg-[#0F172A]/95 p-4 shadow-lg shadow-black/25">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#1E2D4A]">
               <div className="flex items-center gap-2">

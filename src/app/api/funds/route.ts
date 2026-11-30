@@ -22,6 +22,8 @@ export async function POST(req: NextRequest) {
 
     const title = String(formData.get("title") ?? "").trim();
     const descriptionRaw = String(formData.get("description") ?? "").trim();
+    const modeRaw = String(formData.get("mode") ?? "fixed").trim();
+    const mode = modeRaw === "capital" ? "capital" : "fixed";
     const amountRaw = Number(formData.get("amountPerPerson"));
     const targetPeopleRaw = Number(formData.get("targetPeople"));
     const expectedMembersRaw = String(formData.get("expectedMembers") ?? "");
@@ -34,22 +36,26 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!Number.isFinite(amountRaw) || amountRaw < 1000) {
-      return NextResponse.json(
-        { error: "Số tiền mỗi người phải từ 1.000đ trở lên." },
-        { status: 400 }
-      );
-    }
+    const expectedMembers = parseMemberList(expectedMembersRaw);
 
-    if (
-      !Number.isFinite(targetPeopleRaw) ||
-      targetPeopleRaw < 1 ||
-      targetPeopleRaw > 1000
-    ) {
-      return NextResponse.json(
-        { error: "Số người cần thu phải từ 1 đến 1.000." },
-        { status: 400 }
-      );
+    if (mode === "fixed") {
+      if (!Number.isFinite(amountRaw) || amountRaw < 1000) {
+        return NextResponse.json(
+          { error: "Số tiền mỗi người phải từ 1.000đ trở lên." },
+          { status: 400 }
+        );
+      }
+
+      if (
+        !Number.isFinite(targetPeopleRaw) ||
+        targetPeopleRaw < 1 ||
+        targetPeopleRaw > 1000
+      ) {
+        return NextResponse.json(
+          { error: "Số người cần thu phải từ 1 đến 1.000." },
+          { status: 400 }
+        );
+      }
     }
 
     if (!(qrFile instanceof File) || qrFile.size === 0) {
@@ -77,13 +83,14 @@ export async function POST(req: NextRequest) {
     const arrayBuffer = await qrFile.arrayBuffer();
     const qrBuffer = Buffer.from(arrayBuffer);
     const qrBase64 = qrBuffer.toString("base64");
-    const expectedMembers = parseMemberList(expectedMembersRaw);
 
     const fund = await createFund({
       title,
       description: descriptionRaw || null,
-      amount_per_person: Math.round(amountRaw),
-      target_people: Math.round(targetPeopleRaw),
+      mode,
+      amount_per_person: mode === "capital" ? 0 : Math.round(amountRaw),
+      target_people:
+        mode === "capital" ? expectedMembers.length : Math.round(targetPeopleRaw),
       expected_members: expectedMembers,
       qrBuffer,
       qrMimeType: mimeType,

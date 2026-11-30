@@ -13,6 +13,7 @@ interface StickyQrCardProps {
 export function StickyQrCard({ fund }: StickyQrCardProps) {
   const [zoomOpen, setZoomOpen] = useState(false);
   const [copiedAcc, setCopiedAcc] = useState(false);
+  const isCapitalMode = fund.mode === "capital" || fund.amount_per_person <= 0;
 
   const handleCopyAccount = async () => {
     if (!fund.qr_account_number) return;
@@ -36,7 +37,7 @@ export function StickyQrCard({ fund }: StickyQrCardProps) {
               <span>Mã QR nhận tiền</span>
             </div>
             <span className="inline-flex items-center rounded-full bg-gradient-to-r from-blue-600 to-sky-500 px-2.5 py-0.5 text-xs font-semibold text-white tabular-nums shadow-xs">
-              {formatVND(fund.amount_per_person)}
+              {isCapitalMode ? "Thu hồi vốn" : formatVND(fund.amount_per_person)}
             </span>
           </div>
 
@@ -60,14 +61,16 @@ export function StickyQrCard({ fund }: StickyQrCardProps) {
             </button>
 
             <div className="min-w-0 flex-1 space-y-2 text-xs">
-              <div className="rounded-xl border border-sky-400/25 bg-sky-500/10 px-3 py-2">
-                <div className="text-[11px] font-medium text-sky-300">
-                  Số tiền mỗi người
+              {!isCapitalMode && (
+                <div className="rounded-xl border border-sky-400/25 bg-sky-500/10 px-3 py-2">
+                  <div className="text-[11px] font-medium text-sky-300">
+                    Số tiền mỗi người
+                  </div>
+                  <div className="mt-0.5 text-base font-bold text-slate-100 tabular-nums">
+                    {formatVND(fund.amount_per_person)}
+                  </div>
                 </div>
-                <div className="mt-0.5 text-base font-bold text-slate-100 tabular-nums">
-                  {formatVND(fund.amount_per_person)}
-                </div>
-              </div>
+              )}
 
               {(fund.qr_recipient_name ||
                 fund.qr_account_number ||

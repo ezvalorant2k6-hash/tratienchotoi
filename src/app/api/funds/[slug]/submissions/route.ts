@@ -2,6 +2,7 @@ import { after, NextRequest, NextResponse } from "next/server";
 import { isAiVerificationEnabled, verifyPaymentProof } from "@/lib/gemini";
 import {
   createSubmission,
+  getCapitalMemberById,
   getFundBySlug,
   getSubmissionById,
   toPublicSubmission,
@@ -35,9 +36,45 @@ export async function POST(
     const payerName = String(formData.get("payerName") ?? "")
       .trim()
       .replace(/\s+/g, " ");
+    const memberIdRaw = String(formData.get("memberId") ?? "").trim();
+    const amountPaidRaw = Number(formData.get("amountPaid"));
     const proofFile = formData.get("proofFile");
 
-    if (!payerName || payerName.length > 100) {
+    let canonicalMemberId: string | null = null;
+    let canonicalPayerName = payerName;
+    let expectedAmount = fund.amount_per_person;
+
+    if (fund.mode === "capital") {
+      if (!memberIdRaw) {
+        return NextResponse.json(
+          { error: "Vui lòng chọn đúng tên cộng tác viên của bạn." },
+          { status: 400 }
+        );
+      }
+
+      const member = await getCapitalMemberById(fund.id, memberIdRaw);
+      if (!member) {
+        return NextResponse.json(
+          { error: "Không tìm thấy cộng tác viên trong danh sách." },
+          { status: 400 }
+        );
+      }
+
+      if (
+        !Number.isFinite(amountPaidRaw) ||
+        amountPaidRaw < 1000 ||
+        amountPaidRaw > 1_000_000_000
+      ) {
+        return NextResponse.json(
+          { error: "Số tiền bạn trả phải từ 1.000đ trở lên." },
+          { status: 400 }
+        );
+      }
+
+      canonicalMemberId = member.id;
+      canonicalPayerName = member.name;
+      expectedAmount = Math.round(amountPaidRaw);
+    } else if (!payerName || payerName.length > 100) {
       return NextResponse.json(
         { error: "Vui lòng nhập họ tên hợp lệ (tối đa 100 ký tự)." },
         { status: 400 }
@@ -83,8 +120,9 @@ export async function POST(
     const submission = await createSubmission({
       fund_id: fund.id,
       fundSlug: fund.slug,
-      payer_name: payerName,
-      amount_paid: fund.amount_per_person,
+      member_id: canonicalMemberId,
+      payer_name: canonicalPayerName,
+      amount_paid: expectedAmount,
       proofBuffer,
       proofMimeType: mimeType,
       ai_status: aiEnabled ? "pending" : "verified",
@@ -112,11 +150,11 @@ export async function POST(
           const verification = await verifyPaymentProof({
             proofBase64,
             proofMimeType: mimeType,
-            expectedAmount: latestFund.amount_per_person,
+            expectedAmount,
             recipientName: latestFund.qr_recipient_name,
             accountNumber: latestFund.qr_account_number,
             bankName: latestFund.qr_bank_name,
-            payerName,
+            payerName: canonicalPayerName,
           });
 
           const currentCheck = await getSubmissionById(fund.id, submission.id);
@@ -127,7 +165,7 @@ export async function POST(
           const amountPaid =
             verification.extractedAmount && verification.extractedAmount > 0
               ? verification.extractedAmount
-              : latestFund.amount_per_person;
+              : expectedAmount;
 
           await updateSubmission(fund.id, submission.id, {
             ai_status: verification.status,

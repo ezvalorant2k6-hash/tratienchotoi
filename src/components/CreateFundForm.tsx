@@ -12,18 +12,22 @@ import {
   Loader2,
   Lock,
   Plus,
-  ScanText,
   Sparkles,
   Trash2,
   Users,
+  Wallet,
 } from "lucide-react";
+import { toast } from "sonner";
 import { compressImageFile } from "@/lib/image-compress";
 import {
   formatDateTimeVN,
   formatVND,
   parseMemberList,
 } from "@/lib/vietnamese";
-import type { LocalSavedFund, PublicFund } from "@/types/fund";
+import { Button } from "@/components/ui/button";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { MultiPhotoRosterInput } from "@/components/MultiPhotoRosterInput";
+import type { FundMode, LocalSavedFund, PublicFund } from "@/types/fund";
 
 const STORAGE_KEY = "tratienchotoi_my_funds";
 
@@ -68,19 +72,12 @@ interface CreatedResult {
 
 export function CreateFundForm() {
   const [recentFunds, setRecentFunds] = useState<LocalSavedFund[]>([]);
+  const [mode, setMode] = useState<FundMode>("fixed");
   const [title, setTitle] = useState("");
   const [amountInput, setAmountInput] = useState("");
   const [targetPeopleInput, setTargetPeopleInput] = useState("");
   const [description, setDescription] = useState("");
   const [expectedMembersRaw, setExpectedMembersRaw] = useState("");
-
-  const [extractingMembers, setExtractingMembers] = useState(false);
-  const [membersExtractError, setMembersExtractError] = useState<string | null>(
-    null
-  );
-  const [membersExtractCount, setMembersExtractCount] = useState<number | null>(
-    null
-  );
 
   const [qrFile, setQrFile] = useState<File | null>(null);
   const [qrPreview, setQrPreview] = useState<string | null>(null);
@@ -104,10 +101,8 @@ export function CreateFundForm() {
   const descId = useId();
   const qrInputId = useId();
   const membersTextareaId = useId();
-  const membersPhotoInputId = useId();
 
   const titleRef = useRef<HTMLInputElement | null>(null);
-  const membersPhotoRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     setRecentFunds(loadSavedFunds());
@@ -168,63 +163,14 @@ export function CreateFundForm() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [created, qrPreview]);
 
-  const handleExtractMembersFromPhoto = async (file: File | null) => {
-    if (!file || extractingMembers) return;
-    if (!file.type.startsWith("image/")) {
-      setMembersExtractError("Vui lòng chọn tệp ảnh danh sách.");
-      return;
-    }
-    if (file.size > 10 * 1024 * 1024) {
-      setMembersExtractError("Ảnh không được vượt quá 10MB.");
-      return;
-    }
+  const handleMembersExtracted = (extracted: string[]) => {
+    const merged = parseMemberList(
+      [expectedMembersRaw, extracted.join("\n")].filter(Boolean).join("\n")
+    );
+    setExpectedMembersRaw(merged.join("\n"));
 
-    setExtractingMembers(true);
-    setMembersExtractError(null);
-    setMembersExtractCount(null);
-
-    try {
-      const compressed = await compressImageFile(file, {
-        maxDimension: 1600,
-        quality: 0.88,
-      });
-
-      const body = new FormData();
-      body.append("imageFile", compressed);
-
-      const res = await fetch("/api/extract-members", {
-        method: "POST",
-        body,
-      });
-      const data = await res.json();
-
-      if (!res.ok) {
-        setMembersExtractError(
-          data.error || "Không thể đọc danh sách từ ảnh này."
-        );
-        return;
-      }
-
-      const extracted = Array.isArray(data.members)
-        ? (data.members as string[])
-        : [];
-      const merged = parseMemberList(
-        [expectedMembersRaw, extracted.join("\n")].filter(Boolean).join("\n")
-      );
-
-      setExpectedMembersRaw(merged.join("\n"));
-      setMembersExtractCount(extracted.length);
-
-      if (!targetPeopleInput.trim() && merged.length > 0) {
-        setTargetPeopleInput(String(merged.length));
-      }
-    } catch {
-      setMembersExtractError("Lỗi kết nối khi đọc ảnh danh sách.");
-    } finally {
-      setExtractingMembers(false);
-      if (membersPhotoRef.current) {
-        membersPhotoRef.current.value = "";
-      }
+    if (mode === "fixed" && !targetPeopleInput.trim() && merged.length > 0) {
+      setTargetPeopleInput(String(merged.length));
     }
   };
 
@@ -237,13 +183,15 @@ export function CreateFundForm() {
       titleRef.current?.focus();
       return;
     }
-    if (numericAmount < 1000) {
-      setError("Số tiền mỗi người cần từ 1.000đ trở lên.");
-      return;
-    }
-    if (numericPeople < 1 || numericPeople > 1000) {
-      setError("Tổng số người cần thu phải từ 1 đến 1.000.");
-      return;
+    if (mode === "fixed") {
+      if (numericAmount < 1000) {
+        setError("Số tiền mỗi người cần từ 1.000đ trở lên.");
+        return;
+      }
+      if (numericPeople < 1 || numericPeople > 1000) {
+        setError("Tổng số người cần thu phải từ 1 đến 1.000.");
+        return;
+      }
     }
     if (!qrFile) {
       setError("Vui lòng tải ảnh mã QR ngân hàng hoặc ví điện tử.");
@@ -260,9 +208,16 @@ export function CreateFundForm() {
       });
 
       const formData = new FormData();
+      formData.append("mode", mode);
       formData.append("title", title.trim());
-      formData.append("amountPerPerson", String(numericAmount));
-      formData.append("targetPeople", String(numericPeople));
+      formData.append(
+        "amountPerPerson",
+        String(mode === "fixed" ? numericAmount : 0)
+      );
+      formData.append(
+        "targetPeople",
+        String(mode === "fixed" ? numericPeople : parsedMembersCount)
+      );
       formData.append("description", description.trim());
       formData.append("expectedMembers", expectedMembersRaw);
       formData.append("qrFile", compressedQr);
@@ -283,12 +238,14 @@ export function CreateFundForm() {
         slug: result.slug,
         adminToken: result.adminToken,
         title: result.fund.title,
+        mode: result.fund.mode,
         amountPerPerson: result.fund.amount_per_person,
         targetPeople: result.fund.target_people,
         createdAt: result.fund.created_at,
       });
       setRecentFunds(loadSavedFunds());
       setCreated(result);
+      toast.success("Đã tạo link thu tiền thành công!");
     } catch {
       setError("Lỗi kết nối máy chủ. Vui lòng thử lại.");
     } finally {
@@ -300,9 +257,12 @@ export function CreateFundForm() {
     try {
       await navigator.clipboard.writeText(url);
       setCopiedField(type);
+      toast.success(
+        type === "public" ? "Đã copy link công khai" : "Đã copy link quản trị"
+      );
       setTimeout(() => setCopiedField(null), 2000);
     } catch {
-      // Ignore clipboard failure
+      toast.error("Không thể copy tự động.");
     }
   };
 
@@ -313,8 +273,6 @@ export function CreateFundForm() {
     setTargetPeopleInput("");
     setDescription("");
     setExpectedMembersRaw("");
-    setMembersExtractCount(null);
-    setMembersExtractError(null);
     if (qrPreview) URL.revokeObjectURL(qrPreview);
     setQrFile(null);
     setQrPreview(null);
@@ -375,12 +333,13 @@ export function CreateFundForm() {
                 {created.fund.title}
               </h2>
               <p className="mt-1 text-xs text-slate-400 tabular-nums">
-                {formatVND(created.fund.amount_per_person)} / người ·{" "}
-                {created.fund.target_people} người (tổng{" "}
-                {formatVND(
-                  created.fund.amount_per_person * created.fund.target_people
-                )}
-                )
+                {created.fund.mode === "capital"
+                  ? `Thu hồi vốn CTV · ${created.fund.target_people} CTV`
+                  : `${formatVND(created.fund.amount_per_person)} / người · ${
+                      created.fund.target_people
+                    } người (tổng ${formatVND(
+                      created.fund.amount_per_person * created.fund.target_people
+                    )})`}
               </p>
             </div>
           </div>
@@ -467,9 +426,6 @@ export function CreateFundForm() {
                   )}
                 </button>
               </div>
-              <p className="mt-2 text-[11px] text-slate-400">
-                Nên copy lưu lại để xem bill và quản lý trên thiết bị khác.
-              </p>
             </div>
           </div>
 
@@ -521,12 +477,29 @@ export function CreateFundForm() {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="truncate text-xs font-medium text-slate-100">
-                        {item.title}
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate text-xs font-medium text-slate-100">
+                          {item.title}
+                        </span>
+                        <span
+                          className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium ${
+                            item.mode === "capital"
+                              ? "bg-emerald-500/15 text-emerald-300"
+                              : "bg-sky-500/15 text-sky-300"
+                          }`}
+                        >
+                          {item.mode === "capital" ? "Vốn CTV" : "Cố định"}
+                        </span>
                       </div>
                       <div className="text-[11px] text-slate-400 tabular-nums">
-                        {formatVND(item.amountPerPerson)} × {item.targetPeople} người
-                        {item.createdAt ? ` · ${formatDateTimeVN(item.createdAt)}` : ""}
+                        {item.mode === "capital"
+                          ? `${item.targetPeople} CTV`
+                          : `${formatVND(item.amountPerPerson)} × ${
+                              item.targetPeople
+                            } người`}
+                        {item.createdAt
+                          ? ` · ${formatDateTimeVN(item.createdAt)}`
+                          : ""}
                       </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
@@ -601,6 +574,30 @@ export function CreateFundForm() {
           </h2>
         </div>
 
+        <div className="space-y-2">
+          <span className="block text-xs font-medium text-slate-400">
+            Chọn chế độ thu
+          </span>
+          <Tabs
+            value={mode}
+            onValueChange={(val) => {
+              setMode(val === "capital" ? "capital" : "fixed");
+              setError(null);
+            }}
+          >
+            <TabsList>
+              <TabsTrigger value="fixed">
+                <Users className="h-3.5 w-3.5" />
+                <span>Thu quỹ cố định</span>
+              </TabsTrigger>
+              <TabsTrigger value="capital">
+                <Wallet className="h-3.5 w-3.5" />
+                <span>Thu hồi vốn CTV</span>
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+        </div>
+
         {error && (
           <div
             role="alert"
@@ -631,74 +628,80 @@ export function CreateFundForm() {
               setTitle(e.target.value);
               if (error) setError(null);
             }}
-            placeholder="VD: Quỹ lớp tháng 11 / Tiền lẩu tối thứ 6"
+            placeholder={
+              mode === "capital"
+                ? "VD: Thu hồi vốn CTV Tháng 11"
+                : "VD: Quỹ lớp tháng 11 / Tiền lẩu tối thứ 6"
+            }
             className="mt-1.5 block w-full rounded-xl border border-[#1E2D4A] bg-[#0B1221] px-3.5 py-2.5 text-base text-slate-100 placeholder:text-slate-500 transition focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
           />
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label
-              htmlFor={amountId}
-              className="block text-sm font-medium text-slate-200"
-            >
-              Số tiền mỗi người (VND) <span className="text-rose-400">*</span>
-            </label>
-            <input
-              id={amountId}
-              name="amountPerPerson"
-              type="text"
-              inputMode="numeric"
-              required
-              value={amountInput}
-              onChange={(e) => {
-                setAmountInput(e.target.value.replace(/[^\d]/g, ""));
-                if (error) setError(null);
-              }}
-              placeholder="VD: 50000"
-              className="mt-1.5 block w-full rounded-xl border border-[#1E2D4A] bg-[#0B1221] px-3.5 py-2.5 text-base text-slate-100 tabular-nums placeholder:text-slate-500 transition focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
-            />
-            {numericAmount > 0 && (
-              <div className="mt-1 text-xs text-slate-400 tabular-nums">
-                Hiển thị:{" "}
-                <span className="font-semibold text-sky-300">
-                  {formatVND(numericAmount)}
-                </span>
-              </div>
-            )}
-          </div>
+        {mode === "fixed" && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor={amountId}
+                className="block text-sm font-medium text-slate-200"
+              >
+                Số tiền mỗi người (VND) <span className="text-rose-400">*</span>
+              </label>
+              <input
+                id={amountId}
+                name="amountPerPerson"
+                type="text"
+                inputMode="numeric"
+                required
+                value={amountInput}
+                onChange={(e) => {
+                  setAmountInput(e.target.value.replace(/[^\d]/g, ""));
+                  if (error) setError(null);
+                }}
+                placeholder="VD: 50000"
+                className="mt-1.5 block w-full rounded-xl border border-[#1E2D4A] bg-[#0B1221] px-3.5 py-2.5 text-base text-slate-100 tabular-nums placeholder:text-slate-500 transition focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
+              />
+              {numericAmount > 0 && (
+                <div className="mt-1 text-xs text-slate-400 tabular-nums">
+                  Hiển thị:{" "}
+                  <span className="font-semibold text-sky-300">
+                    {formatVND(numericAmount)}
+                  </span>
+                </div>
+              )}
+            </div>
 
-          <div>
-            <label
-              htmlFor={peopleId}
-              className="block text-sm font-medium text-slate-200"
-            >
-              Tổng số người cần thu <span className="text-rose-400">*</span>
-            </label>
-            <input
-              id={peopleId}
-              name="targetPeople"
-              type="text"
-              inputMode="numeric"
-              required
-              value={targetPeopleInput}
-              onChange={(e) => {
-                setTargetPeopleInput(e.target.value.replace(/[^\d]/g, ""));
-                if (error) setError(null);
-              }}
-              placeholder="VD: 10"
-              className="mt-1.5 block w-full rounded-xl border border-[#1E2D4A] bg-[#0B1221] px-3.5 py-2.5 text-base text-slate-100 tabular-nums placeholder:text-slate-500 transition focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
-            />
-            {totalTarget > 0 && (
-              <div className="mt-1 text-xs text-slate-400 tabular-nums">
-                Tổng quỹ:{" "}
-                <span className="font-semibold text-slate-100">
-                  {formatVND(totalTarget)}
-                </span>
-              </div>
-            )}
+            <div>
+              <label
+                htmlFor={peopleId}
+                className="block text-sm font-medium text-slate-200"
+              >
+                Tổng số người cần thu <span className="text-rose-400">*</span>
+              </label>
+              <input
+                id={peopleId}
+                name="targetPeople"
+                type="text"
+                inputMode="numeric"
+                required
+                value={targetPeopleInput}
+                onChange={(e) => {
+                  setTargetPeopleInput(e.target.value.replace(/[^\d]/g, ""));
+                  if (error) setError(null);
+                }}
+                placeholder="VD: 10"
+                className="mt-1.5 block w-full rounded-xl border border-[#1E2D4A] bg-[#0B1221] px-3.5 py-2.5 text-base text-slate-100 tabular-nums placeholder:text-slate-500 transition focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
+              />
+              {totalTarget > 0 && (
+                <div className="mt-1 text-xs text-slate-400 tabular-nums">
+                  Tổng quỹ:{" "}
+                  <span className="font-semibold text-slate-100">
+                    {formatVND(totalTarget)}
+                  </span>
+                </div>
+              )}
+            </div>
           </div>
-        </div>
+        )}
 
         {/* QR Upload */}
         <div>
@@ -744,7 +747,7 @@ export function CreateFundForm() {
                     alt="Xem trước ảnh mã QR"
                     className="aspect-square w-full object-contain"
                   />
-                  {numericAmount > 0 && (
+                  {mode === "fixed" && numericAmount > 0 && (
                     <span className="absolute top-1.5 right-1.5 rounded bg-blue-600 px-1.5 py-0.5 text-[10px] font-semibold text-white tabular-nums shadow-xs">
                       {formatVND(numericAmount)}
                     </span>
@@ -773,7 +776,7 @@ export function CreateFundForm() {
           </div>
         </div>
 
-        {/* Member Roster Section (Manual or AI Image Extraction) */}
+        {/* Member Roster Section (Manual or Multi-photo AI Extraction) */}
         <div className="rounded-xl border border-[#1E2D4A] bg-[#0B1221] p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label
@@ -782,77 +785,30 @@ export function CreateFundForm() {
             >
               <Users className="h-4 w-4 text-sky-400" />
               <span>
-                Danh sách thành viên
+                {mode === "capital" ? "Danh sách CTV ban đầu" : "Danh sách thành viên"}
                 {parsedMembersCount > 0 ? ` (${parsedMembersCount} người)` : ""}
               </span>
             </label>
 
-            <div className="flex items-center gap-2">
-              {parsedMembersCount > 0 && numericPeople !== parsedMembersCount && (
+            {mode === "fixed" &&
+              parsedMembersCount > 0 &&
+              numericPeople !== parsedMembersCount && (
                 <button
                   type="button"
                   onClick={() =>
                     setTargetPeopleInput(String(parsedMembersCount))
                   }
-                  className="rounded-lg border border-sky-400/30 bg-sky-500/10 px-2.5 py-1 text-[11px] font-medium text-sky-300 hover:bg-sky-500/20 tabular-nums"
+                  className="rounded-lg border border-sky-400/30 bg-sky-500/10 px-2.5 py-1 text-[11px] font-medium text-sky-300 hover:bg-sky-500/20 tabular-nums cursor-pointer"
                 >
                   Đặt số người = {parsedMembersCount}
                 </button>
               )}
-
-              <input
-                ref={membersPhotoRef}
-                id={membersPhotoInputId}
-                type="file"
-                accept="image/*"
-                className="sr-only"
-                onChange={(e) =>
-                  handleExtractMembersFromPhoto(e.target.files?.[0] ?? null)
-                }
-              />
-              <label
-                htmlFor={membersPhotoInputId}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-sky-400/40 bg-sky-500/15 px-3 py-1.5 text-xs font-medium text-sky-200 transition hover:bg-sky-500/25 ${
-                  extractingMembers ? "pointer-events-none opacity-60" : ""
-                }`}
-              >
-                {extractingMembers ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    <span>AI đang đọc ảnh...</span>
-                  </>
-                ) : (
-                  <>
-                    <ScanText className="h-3.5 w-3.5" />
-                    <span>Đọc từ ảnh danh sách (AI)</span>
-                  </>
-                )}
-              </label>
-            </div>
           </div>
 
-          <p className="text-[11px] text-slate-400">
-            Người nộp sẽ chọn đúng tên mình từ danh sách này. Nếu tải ảnh lên, vui lòng gửi ảnh nhìn rõ tên các thành viên để AI đọc chính xác.
-          </p>
-
-          {membersExtractError && (
-            <div
-              role="alert"
-              className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300"
-            >
-              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              <span>{membersExtractError}</span>
-            </div>
-          )}
-
-          {membersExtractCount !== null && !membersExtractError && (
-            <div className="flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-300">
-              <Check className="h-3.5 w-3.5 shrink-0" />
-              <span>
-                Đã đọc {membersExtractCount} tên từ ảnh — kiểm tra lại bên dưới nếu cần chỉnh sửa.
-              </span>
-            </div>
-          )}
+          <MultiPhotoRosterInput
+            maxImages={5}
+            onMembersExtracted={handleMembersExtracted}
+          />
 
           <textarea
             id={membersTextareaId}
@@ -860,7 +816,11 @@ export function CreateFundForm() {
             rows={4}
             value={expectedMembersRaw}
             onChange={(e) => setExpectedMembersRaw(e.target.value)}
-            placeholder={"Nhập mỗi người 1 dòng hoặc dùng nút đọc từ ảnh ở trên:\nNguyễn Văn An\nTrần Thị Bình\nLê Hoàng Cường"}
+            placeholder={
+              mode === "capital"
+                ? "Nhập tên CTV (mỗi dòng 1 người) hoặc quét ảnh ở trên. Số tiền nợ sẽ cộng ở trang quản trị sau khi tạo."
+                : "Nhập mỗi người 1 dòng hoặc dùng AI lọc ảnh ở trên:\nNguyễn Văn An\nTrần Thị Bình"
+            }
             className="block w-full rounded-xl border border-[#1E2D4A] bg-[#070D19] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
           />
         </div>
@@ -884,23 +844,28 @@ export function CreateFundForm() {
           />
         </div>
 
-        <button
+        <Button
           type="submit"
           disabled={submitting}
-          className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 px-5 py-3 text-sm font-semibold text-white shadow-sm shadow-blue-950/50 transition hover:from-blue-500 hover:to-sky-400 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+          size="lg"
+          className="w-full"
         >
           {submitting ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
-              <span>Đang tạo link thu tiền...</span>
+              <span>Đang tạo link...</span>
             </>
           ) : (
             <>
               <Sparkles className="h-4 w-4" />
-              <span>Tạo link thu tiền ngay</span>
+              <span>
+                {mode === "capital"
+                  ? "Tạo link thu hồi vốn CTV"
+                  : "Tạo link thu tiền ngay"}
+              </span>
             </>
           )}
-        </button>
+        </Button>
       </form>
     </div>
   );

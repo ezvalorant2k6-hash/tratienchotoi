@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { extractMembersFromImage } from "@/lib/gemini";
+import { normalizeName } from "@/lib/vietnamese";
 
+const MAX_IMAGES = 5;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const ALLOWED_MIME = new Set([
   "image/jpeg",
@@ -13,40 +15,84 @@ const ALLOWED_MIME = new Set([
 export async function POST(req: NextRequest) {
   try {
     const formData = await req.formData();
-    const imageFile = formData.get("imageFile");
 
-    if (!(imageFile instanceof File) || imageFile.size === 0) {
+    const multiFiles = formData
+      .getAll("imageFiles")
+      .filter((item): item is File => item instanceof File && item.size > 0);
+    const singleFile = formData.get("imageFile");
+
+    const files: File[] =
+      multiFiles.length > 0
+        ? multiFiles
+        : singleFile instanceof File && singleFile.size > 0
+          ? [singleFile]
+          : [];
+
+    if (files.length === 0) {
       return NextResponse.json(
-        { error: "Vui lòng chọn ảnh danh sách thành viên." },
+        { error: "Vui lòng chọn ít nhất 1 ảnh danh sách." },
         { status: 400 }
       );
     }
 
-    if (imageFile.size > MAX_FILE_BYTES) {
+    if (files.length > MAX_IMAGES) {
       return NextResponse.json(
-        { error: "Ảnh không được vượt quá 10MB." },
+        { error: `Chỉ được tải tối đa ${MAX_IMAGES} ảnh mỗi lần.` },
         { status: 400 }
       );
     }
 
-    const mimeType = imageFile.type || "image/jpeg";
-    if (!ALLOWED_MIME.has(mimeType.toLowerCase())) {
-      return NextResponse.json(
-        { error: "Chỉ hỗ trợ ảnh JPG, PNG, WEBP hoặc GIF." },
-        { status: 400 }
-      );
+    for (const file of files) {
+      if (file.size > MAX_FILE_BYTES) {
+        return NextResponse.json(
+          { error: `Ảnh "${file.name}" vượt quá 10MB.` },
+          { status: 400 }
+        );
+      }
+      const mimeType = file.type || "image/jpeg";
+      if (!ALLOWED_MIME.has(mimeType.toLowerCase())) {
+        return NextResponse.json(
+          { error: "Chỉ hỗ trợ ảnh JPG, PNG, WEBP hoặc GIF." },
+          { status: 400 }
+        );
+      }
     }
 
-    const buffer = Buffer.from(await imageFile.arrayBuffer());
-    const base64 = buffer.toString("base64");
+    const seenNames = new Set<string>();
+    const mergedMembers: string[] = [];
+    const errors: string[] = [];
 
-    const result = await extractMembersFromImage(base64, mimeType);
-    if (result.error) {
-      const status = result.error.includes("API key AI") ? 503 : 422;
-      return NextResponse.json({ error: result.error }, { status });
+    for (const file of files) {
+      const mimeType = file.type || "image/jpeg";
+      const buffer = Buffer.from(await file.arrayBuffer());
+      const base64 = buffer.toString("base64");
+      const result = await extractMembersFromImage(base64, mimeType);
+
+      if (result.error) {
+        errors.push(result.error);
+        continue;
+      }
+
+      for (const rawName of result.members) {
+        const clean = rawName.trim().replace(/\s+/g, " ");
+        const key = normalizeName(clean);
+        if (!clean || !key || seenNames.has(key)) continue;
+        seenNames.add(key);
+        mergedMembers.push(clean);
+      }
     }
 
-    return NextResponse.json({ members: result.members });
+    if (mergedMembers.length === 0 && errors.length > 0) {
+      const firstError = errors[0];
+      const status = firstError.includes("API key AI") ? 503 : 422;
+      return NextResponse.json({ error: firstError }, { status });
+    }
+
+    return NextResponse.json({
+      members: mergedMembers,
+      processedCount: files.length,
+      warnings: errors.length > 0 ? errors : undefined,
+    });
   } catch (error) {
     console.error("[POST /api/extract-members] error:", error);
     return NextResponse.json(

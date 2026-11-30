@@ -1,8 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
+  computeCapitalMemberSummaries,
   getFundBySlug,
+  listCapitalMembers,
   listSubmissionsByFundId,
+  toPublicCapitalMember,
   toPublicFund,
   toPublicSubmission,
 } from "@/lib/storage";
@@ -40,16 +43,26 @@ export default async function PublicFundPage({
     );
   }
 
-  const submissions = await listSubmissionsByFundId(fund.id);
+  const [submissions, rawCapitalMembers] = await Promise.all([
+    listSubmissionsByFundId(fund.id),
+    fund.mode === "capital" ? listCapitalMembers(fund.id) : Promise.resolve([]),
+  ]);
   const publicSubmissions = sortByVietnameseLastName(
     submissions.map(toPublicSubmission),
     (s) => s.payer_name
   );
+  const capitalMembers =
+    fund.mode === "capital"
+      ? computeCapitalMemberSummaries(rawCapitalMembers, submissions).map(
+          toPublicCapitalMember
+        )
+      : [];
 
   return (
     <PublicFundClient
       initialFund={toPublicFund(fund)}
       initialSubmissions={publicSubmissions}
+      initialCapitalMembers={capitalMembers}
     />
   );
 }

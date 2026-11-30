@@ -1,4 +1,35 @@
 export type AiStatus = "pending" | "verified" | "needs_review" | "manual_verified";
+export type FundMode = "fixed" | "capital";
+
+export interface CapitalMember {
+  id: string;
+  fund_id: string;
+  name: string;
+  total_debt: number;
+  created_at: string;
+}
+
+export interface CapitalDebtLog {
+  id: string;
+  fund_id: string;
+  member_id: string;
+  delta_amount: number;
+  note: string | null;
+  created_at: string;
+}
+
+export interface CapitalMemberSummary extends CapitalMember {
+  paid_amount: number;
+  remaining_debt: number;
+}
+
+export interface PublicCapitalMember {
+  id: string;
+  name: string;
+  total_debt: number;
+  paid_amount: number;
+  remaining_debt: number;
+}
 
 export interface QrMetadata {
   recipientName: string | null;
@@ -23,6 +54,7 @@ export interface Fund {
   admin_token: string;
   title: string;
   description: string | null;
+  mode: FundMode;
   amount_per_person: number;
   target_people: number;
   qr_image_url: string;
@@ -38,6 +70,7 @@ export type PublicFund = Omit<Fund, "admin_token">;
 export interface Submission {
   id: string;
   fund_id: string;
+  member_id: string | null;
   payer_name: string;
   amount_paid: number;
   proof_image_path: string | null;
@@ -60,6 +93,7 @@ export interface LocalSavedFund {
   slug: string;
   adminToken: string;
   title: string;
+  mode?: FundMode;
   amountPerPerson: number;
   targetPeople: number;
   createdAt: string;

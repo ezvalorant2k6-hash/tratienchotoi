@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
+import { Toaster } from "sonner";
 import "./globals.css";
 
 const inter = Inter({
@@ -24,6 +25,19 @@ export default function RootLayout({
     <html lang="vi" className={`${inter.variable} dark`}>
       <body className="min-h-screen bg-[#070D19] text-slate-100 antialiased selection:bg-sky-500 selection:text-slate-950 font-sans">
         {children}
+        <Toaster
+          theme="dark"
+          position="bottom-right"
+          richColors
+          closeButton
+          toastOptions={{
+            style: {
+              background: "#0F172A",
+              border: "1px solid #1E2D4A",
+              color: "#F1F5F9",
+            },
+          }}
+        />
         <Analytics />
       </body>
     </html>

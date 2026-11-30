@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
+  computeCapitalMemberSummaries,
   deleteFund,
   getFundBySlug,
+  listCapitalMembers,
   listSubmissionsByFundId,
+  toPublicCapitalMember,
   toPublicFund,
   toPublicSubmission,
   verifyAdminToken,
@@ -29,9 +32,18 @@ export async function GET(
       (s) => s.payer_name
     );
 
+    const capitalMembers =
+      fund.mode === "capital"
+        ? computeCapitalMemberSummaries(
+            await listCapitalMembers(fund.id),
+            submissions
+          ).map(toPublicCapitalMember)
+        : undefined;
+
     return NextResponse.json({
       fund: toPublicFund(fund),
       submissions: publicSubmissions,
+      ...(capitalMembers !== undefined ? { capitalMembers } : {}),
     });
   } catch (error) {
     console.error("[GET /api/funds/[slug]] error:", error);
