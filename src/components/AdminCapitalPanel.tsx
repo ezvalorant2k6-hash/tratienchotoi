@@ -1,49 +1,61 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import {
-  History,
+  ChevronDown,
+  ChevronRight,
   Loader2,
   Minus,
   Plus,
+  RotateCcw,
   Search,
   Trash2,
   UserPlus,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatDateTimeVN, formatVND, normalizeName } from "@/lib/vietnamese";
 import { Button } from "@/components/ui/button";
 import { ModalDialog } from "@/components/ModalDialog";
 import { MultiPhotoRosterInput } from "@/components/MultiPhotoRosterInput";
-import type { CapitalDebtLog, CapitalMemberSummary } from "@/types/fund";
+import type {
+  CapitalDebtLog,
+  CapitalMemberSummary,
+  FundAuditLog,
+} from "@/types/fund";
 
 interface AdminCapitalPanelProps {
   slug: string;
   adminToken: string;
   members: CapitalMemberSummary[];
   debtLogs: CapitalDebtLog[];
-  onUpdated: (
-    members: CapitalMemberSummary[],
-    debtLogs: CapitalDebtLog[]
-  ) => void;
+  quickAmountSlots: number[];
+  onUpdated: (payload: {
+    members: CapitalMemberSummary[];
+    debtLogs: CapitalDebtLog[];
+    auditLogs?: FundAuditLog[];
+  }) => void;
+  onSlotsUpdated: (slots: number[], auditLogs?: FundAuditLog[]) => void;
   onRefreshAll: () => Promise<void>;
 }
 
-const QUICK_AMOUNT_CHIPS = [50_000, 100_000, 200_000, 500_000, 1_000_000];
+const MAX_CUSTOM_SLOTS = 5;
 
 export function AdminCapitalPanel({
   slug,
   adminToken,
   members,
   debtLogs,
+  quickAmountSlots,
   onUpdated,
+  onSlotsUpdated,
   onRefreshAll,
 }: AdminCapitalPanelProps) {
   const [search, setSearch] = useState("");
   const [onlyIndebted, setOnlyIndebted] = useState(false);
-  const [showLogs, setShowLogs] = useState(false);
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
 
-  // Modal cộng/trừ tiền cho 1 CTV
+  // Modal cộng/trừ tiền cho 1 người
   const [adjustTarget, setAdjustTarget] =
     useState<CapitalMemberSummary | null>(null);
   const [adjustSign, setAdjustSign] = useState<1 | -1>(1);
@@ -51,22 +63,29 @@ export function AdminCapitalPanel({
   const [adjustNote, setAdjustNote] = useState("");
   const [savingAdjust, setSavingAdjust] = useState(false);
 
-  // Modal thêm CTV mới
+  // Thêm/xóa 5 mốc tiền nhanh
+  const [addingSlot, setAddingSlot] = useState(false);
+  const [newSlotInput, setNewSlotInput] = useState("");
+  const [savingSlots, setSavingSlots] = useState(false);
+
+  // Modal thêm người mới
   const [addOpen, setAddOpen] = useState(false);
   const [newNamesRaw, setNewNamesRaw] = useState("");
   const [savingAdd, setSavingAdd] = useState(false);
 
-  // Xác nhận xóa CTV
+  // Xác nhận xóa người
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  const memberNameById = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const m of members) {
-      map.set(m.id, m.name);
+  const logsByMemberId = useMemo(() => {
+    const map = new Map<string, CapitalDebtLog[]>();
+    for (const log of debtLogs) {
+      const arr = map.get(log.member_id) ?? [];
+      arr.push(log);
+      map.set(log.member_id, arr);
     }
     return map;
-  }, [members]);
+  }, [debtLogs]);
 
   const filteredMembers = useMemo(() => {
     const q = normalizeName(search);
@@ -77,11 +96,119 @@ export function AdminCapitalPanel({
     });
   }, [members, search, onlyIndebted]);
 
+  const toggleExpand = (memberId: string) => {
+    setExpandedIds((prev) => ({ ...prev, [memberId]: !prev[memberId] }));
+  };
+
   const openAdjustModal = (member: CapitalMemberSummary) => {
     setAdjustTarget(member);
     setAdjustSign(1);
     setAdjustAmountInput("");
     setAdjustNote("");
+    setAddingSlot(false);
+    setNewSlotInput("");
+  };
+
+  const saveQuickSlots = async (nextSlots: number[]) => {
+    if (savingSlots) return;
+    setSavingSlots(true);
+    try {
+      const res = await fetch(
+        `/api/funds/${slug}/slots?token=${encodeURIComponent(adminToken)}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ slots: nextSlots }),
+        }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Không thể lưu mốc tiền.");
+      }
+      onSlotsUpdated(data.quick_amount_slots, data.auditLogs);
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Lỗi khi cập nhật mốc tiền."
+      );
+    } finally {
+      setSavingSlots(false);
+    }
+  };
+
+  const handleAddSlotValue = async (rawValue: string) => {
+    const amount = Math.round(Number(rawValue.replace(/[^\d]/g, "")) || 0);
+    if (amount < 1000) {
+      toast.error("Mốc tiền nhanh phải từ 1.000đ trở lên.");
+      return;
+    }
+    if (quickAmountSlots.includes(amount)) {
+      toast.info("Mốc tiền này đã có sẵn.");
+      setAddingSlot(false);
+      setNewSlotInput("");
+      return;
+    }
+    if (quickAmountSlots.length >= MAX_CUSTOM_SLOTS) {
+      toast.error(`Tối đa ${MAX_CUSTOM_SLOTS} mốc tiền nhanh.`);
+      return;
+    }
+    await saveQuickSlots([...quickAmountSlots, amount]);
+    setAddingSlot(false);
+    setNewSlotInput("");
+    toast.success(`Đã lưu mốc ${formatVND(amount)}`);
+  };
+
+  const handleRemoveSlot = async (amountToRemove: number) => {
+    await saveQuickSlots(quickAmountSlots.filter((v) => v !== amountToRemove));
+  };
+
+  const handleUndoDebt = async (memberId: string, logId: string) => {
+    try {
+      const res = await fetch(
+        `/api/funds/${slug}/members/${memberId}/debt/undo?token=${encodeURIComponent(
+          adminToken
+        )}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ logId }),
+        }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Không thể hoàn tác khoản nợ.");
+      }
+      onUpdated({
+        members: data.capitalMembers,
+        debtLogs: data.debtLogs,
+        auditLogs: data.auditLogs,
+      });
+      toast.success(`Đã hoàn tác khoản nợ cho ${data.member?.name ?? ""}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Lỗi khi hoàn tác.");
+    }
+  };
+
+  const handleRestoreMember = async (memberId: string, name: string) => {
+    try {
+      const res = await fetch(
+        `/api/funds/${slug}/members/${memberId}/restore?token=${encodeURIComponent(
+          adminToken
+        )}`,
+        { method: "POST" }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Không thể khôi phục.");
+      }
+      onUpdated({
+        members: data.capitalMembers,
+        debtLogs: data.debtLogs,
+        auditLogs: data.auditLogs,
+      });
+      toast.success(`Đã khôi phục ${name}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Lỗi khi khôi phục.");
+    }
   };
 
   const handleConfirmAdjust = async (e: React.FormEvent) => {
@@ -98,8 +225,10 @@ export function AdminCapitalPanel({
 
     setSavingAdjust(true);
     try {
+      const targetId = adjustTarget.id;
+      const targetName = adjustTarget.name;
       const res = await fetch(
-        `/api/funds/${slug}/members/${adjustTarget.id}/debt?token=${encodeURIComponent(
+        `/api/funds/${slug}/members/${targetId}/debt?token=${encodeURIComponent(
           adminToken
         )}`,
         {
@@ -116,13 +245,31 @@ export function AdminCapitalPanel({
         throw new Error(data.error || "Không thể cập nhật số nợ.");
       }
 
-      onUpdated(data.capitalMembers, data.debtLogs);
-      toast.success(
-        `${adjustSign > 0 ? "Đã cộng" : "Đã giảm"} ${formatVND(numeric)} cho ${
-          adjustTarget.name
-        }`
-      );
+      onUpdated({
+        members: data.capitalMembers,
+        debtLogs: data.debtLogs,
+        auditLogs: data.auditLogs,
+      });
+      setExpandedIds((prev) => ({ ...prev, [targetId]: true }));
       setAdjustTarget(null);
+
+      const createdLogId = data.log?.id as string | undefined;
+      toast.success(
+        `${adjustSign > 0 ? "Đã cộng" : "Đã giảm"} ${formatVND(
+          numeric
+        )} cho ${targetName}`,
+        {
+          duration: 5000,
+          action: createdLogId
+            ? {
+                label: "Hoàn tác",
+                onClick: () => {
+                  void handleUndoDebt(targetId, createdLogId);
+                },
+              }
+            : undefined,
+        }
+      );
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Lỗi khi cập nhật số nợ."
@@ -132,11 +279,29 @@ export function AdminCapitalPanel({
     }
   };
 
+  const handleUndoAddedMembers = async (addedIds: string[]) => {
+    if (addedIds.length === 0) return;
+    try {
+      for (const id of addedIds) {
+        await fetch(
+          `/api/funds/${slug}/members/${id}?token=${encodeURIComponent(
+            adminToken
+          )}&undo=1`,
+          { method: "DELETE" }
+        );
+      }
+      await onRefreshAll();
+      toast.success("Đã hoàn tác thêm người mới");
+    } catch {
+      toast.error("Không thể hoàn tác thao tác thêm người.");
+    }
+  };
+
   const handleAddMembers = async (e: React.FormEvent) => {
     e.preventDefault();
     if (savingAdd) return;
     if (!newNamesRaw.trim()) {
-      toast.error("Vui lòng nhập tên CTV cần thêm.");
+      toast.error("Vui lòng nhập tên cần thêm.");
       return;
     }
 
@@ -152,12 +317,31 @@ export function AdminCapitalPanel({
       );
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || "Không thể thêm CTV.");
+        throw new Error(data.error || "Không thể thêm người mới.");
       }
 
-      onUpdated(data.capitalMembers, data.debtLogs);
+      onUpdated({
+        members: data.capitalMembers,
+        debtLogs: data.debtLogs,
+        auditLogs: data.auditLogs,
+      });
+
+      const addedIds = Array.isArray(data.addedIds)
+        ? (data.addedIds as string[])
+        : [];
       if (data.addedCount > 0) {
-        toast.success(`Đã thêm ${data.addedCount} CTV mới.`);
+        toast.success(`Đã thêm ${data.addedCount} người mới.`, {
+          duration: 5000,
+          action:
+            addedIds.length > 0
+              ? {
+                  label: "Hoàn tác",
+                  onClick: () => {
+                    void handleUndoAddedMembers(addedIds);
+                  },
+                }
+              : undefined,
+        });
       } else {
         toast.info("Các tên này đã có trong danh sách.");
       }
@@ -165,7 +349,7 @@ export function AdminCapitalPanel({
       setAddOpen(false);
     } catch (err) {
       toast.error(
-        err instanceof Error ? err.message : "Lỗi kết nối khi thêm CTV."
+        err instanceof Error ? err.message : "Lỗi kết nối khi thêm người."
       );
     } finally {
       setSavingAdd(false);
@@ -182,70 +366,140 @@ export function AdminCapitalPanel({
         )}`,
         { method: "DELETE" }
       );
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || "Không thể xóa CTV.");
+        throw new Error(data.error || "Không thể xóa người này.");
       }
       setConfirmDeleteId(null);
-      await onRefreshAll();
-      toast.success(`Đã xóa CTV ${name}`);
+      onUpdated({
+        members: data.capitalMembers,
+        debtLogs: data.debtLogs,
+        auditLogs: data.auditLogs,
+      });
+      toast.success(`Đã xóa ${name}`, {
+        duration: 5000,
+        action: {
+          label: "Hoàn tác",
+          onClick: () => {
+            void handleRestoreMember(memberId, name);
+          },
+        },
+      });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Lỗi khi xóa CTV.");
+      toast.error(err instanceof Error ? err.message : "Lỗi khi xóa.");
     } finally {
       setDeletingId(null);
     }
   };
 
+  const numericTypedAmount = Math.round(
+    Number(adjustAmountInput.replace(/[^\d]/g, "")) || 0
+  );
+  const canSaveTypedAsSlot =
+    numericTypedAmount >= 1000 &&
+    !quickAmountSlots.includes(numericTypedAmount) &&
+    quickAmountSlots.length < MAX_CUSTOM_SLOTS;
+
+  const renderMemberDropdownContent = (
+    member: CapitalMemberSummary,
+    memberLogs: CapitalDebtLog[]
+  ) => (
+    <div className="rounded-xl border border-slate-800 bg-[#091020] p-3 text-xs space-y-2">
+      <div className="flex items-center justify-between text-[11px] font-medium text-slate-400">
+        <span>Chi tiết các đợt cộng / trừ nợ ({memberLogs.length})</span>
+        <span className="tabular-nums text-slate-300">
+          Tổng vốn: {formatVND(member.total_debt)}
+        </span>
+      </div>
+
+      {memberLogs.length === 0 ? (
+        <p className="text-slate-500">Chưa có đợt ghi nợ nào cho người này.</p>
+      ) : (
+        <ul className="space-y-1.5">
+          {memberLogs.map((log) => (
+            <li
+              key={log.id}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800/80 bg-[#0F172A] px-3 py-2"
+            >
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={`font-semibold tabular-nums ${
+                      log.delta_amount > 0
+                        ? "text-amber-300"
+                        : "text-emerald-300"
+                    }`}
+                  >
+                    {log.delta_amount > 0 ? "+" : ""}
+                    {formatVND(log.delta_amount)}
+                  </span>
+                  <span className="text-slate-200">
+                    {log.note || (log.delta_amount > 0 ? "Ghi nợ" : "Giảm nợ")}
+                  </span>
+                </div>
+                <div className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
+                  {formatDateTimeVN(log.created_at)}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void handleUndoDebt(member.id, log.id)}
+                className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-slate-700 bg-[#091020] px-2.5 py-1 text-[11px] font-medium text-slate-300 transition hover:border-sky-400/50 hover:text-sky-300 cursor-pointer"
+              >
+                <RotateCcw className="h-3 w-3" />
+                <span>Hoàn tác</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+
   return (
-    <section className="overflow-hidden rounded-2xl border border-[#1E2D4A] bg-[#0F172A]/95 shadow-lg shadow-black/25">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1E2D4A] px-4 py-3.5">
-        <div className="flex items-center gap-2">
-          <h2 className="text-sm font-semibold text-slate-100">
-            Công nợ Cộng tác viên ({members.length})
+    <section className="overflow-hidden rounded-2xl border border-slate-700/60 bg-[#0F172A]/95 shadow-xl shadow-black/30">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-4 py-3.5">
+        <div>
+          <h2 className="text-sm font-semibold text-slate-50">
+            Công nợ từng người ({members.length})
           </h2>
+          <p className="text-[11px] text-slate-400">
+            Bấm vào tên để xem chi tiết từng đợt nợ và ghi chú
+          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setShowLogs((prev) => !prev)}
-          >
-            <History className="h-3.5 w-3.5" />
-            <span>{showLogs ? "Ẩn lịch sử" : `Lịch sử (${debtLogs.length})`}</span>
-          </Button>
-          <Button
-            type="button"
-            variant="default"
-            size="sm"
-            onClick={() => setAddOpen(true)}
-          >
-            <UserPlus className="h-3.5 w-3.5" />
-            <span>Thêm CTV mới</span>
-          </Button>
-        </div>
+        <Button
+          type="button"
+          variant="default"
+          size="sm"
+          onClick={() => setAddOpen(true)}
+          className="min-h-[38px]"
+        >
+          <UserPlus className="h-3.5 w-3.5" />
+          <span>Thêm người mới</span>
+        </Button>
       </div>
 
       {/* Bộ lọc nhanh */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-[#1E2D4A] bg-[#0B1221]/60 px-4 py-2.5">
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 bg-[#091020]/70 px-4 py-2.5">
         <div className="relative min-w-[200px] flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Tìm tên CTV..."
-            className="w-full rounded-lg border border-[#1E2D4A] bg-[#070D19] py-1.5 pr-3 pl-8 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+            placeholder="Tìm theo tên..."
+            className="min-h-[38px] w-full rounded-lg border border-slate-800 bg-[#060B16] py-1.5 pr-3 pl-8 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
           />
         </div>
         <button
           type="button"
           onClick={() => setOnlyIndebted((prev) => !prev)}
-          className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+          className={`min-h-[38px] rounded-lg border px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
             onlyIndebted
-              ? "border-sky-400/50 bg-sky-500/15 text-sky-300"
-              : "border-[#1E2D4A] bg-[#070D19] text-slate-300 hover:border-slate-600"
+              ? "border-amber-400/50 bg-amber-500/15 text-amber-200"
+              : "border-slate-800 bg-[#060B16] text-slate-300 hover:border-slate-600"
           }`}
         >
           {onlyIndebted ? "Đang lọc: Còn nợ" : "Lọc: Còn nợ"}
@@ -255,164 +509,256 @@ export function AdminCapitalPanel({
       {filteredMembers.length === 0 ? (
         <div className="px-4 py-8 text-center text-sm text-slate-400">
           {members.length === 0
-            ? "Chưa có CTV nào. Bấm 'Thêm CTV mới' để bắt đầu."
-            : "Không có CTV nào khớp bộ lọc."}
+            ? "Chưa có ai trong danh sách. Bấm 'Thêm người mới' để bắt đầu."
+            : "Không có ai khớp với từ khóa hoặc bộ lọc."}
         </div>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left text-sm">
-            <thead>
-              <tr className="border-b border-[#1E2D4A] bg-[#0B1221] text-[11px] font-medium uppercase tracking-wider text-slate-400">
-                <th scope="col" className="w-10 px-4 py-2.5 tabular-nums">
-                  #
-                </th>
-                <th scope="col" className="px-4 py-2.5">
-                  Cộng tác viên
-                </th>
-                <th scope="col" className="px-4 py-2.5 text-right">
-                  Tổng vốn
-                </th>
-                <th scope="col" className="px-4 py-2.5 text-right">
-                  Đã trả
-                </th>
-                <th scope="col" className="px-4 py-2.5 text-right">
-                  Còn nợ
-                </th>
-                <th scope="col" className="px-4 py-2.5 text-right">
-                  Thao tác
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#1E2D4A]/70">
-              {filteredMembers.map((member, idx) => {
-                const isConfirmingDel = confirmDeleteId === member.id;
-                const isDeleting = deletingId === member.id;
+        <>
+          {/* Mobile Card View (< md) */}
+          <div className="divide-y divide-slate-800/80 md:hidden">
+            {filteredMembers.map((member) => {
+              const memberLogs = logsByMemberId.get(member.id) ?? [];
+              const isExpanded = Boolean(expandedIds[member.id]);
+              const isConfirmingDel = confirmDeleteId === member.id;
+              const isDeleting = deletingId === member.id;
 
-                return (
-                  <tr key={member.id} className="hover:bg-[#16223A]/50">
-                    <td className="px-4 py-3 text-xs text-slate-400 tabular-nums">
-                      {idx + 1}
-                    </td>
-                    <td className="px-4 py-3 font-medium text-slate-100">
-                      {member.name}
-                    </td>
-                    <td className="px-4 py-3 text-right text-xs text-slate-300 tabular-nums whitespace-nowrap">
-                      {formatVND(member.total_debt)}
-                    </td>
-                    <td className="px-4 py-3 text-right text-xs text-emerald-300 tabular-nums whitespace-nowrap">
-                      {formatVND(member.paid_amount)}
-                    </td>
-                    <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap">
+              return (
+                <div key={member.id} className="p-3.5 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => toggleExpand(member.id)}
+                      className="flex min-h-[40px] min-w-0 flex-1 items-center gap-1.5 text-left cursor-pointer"
+                    >
+                      {isExpanded ? (
+                        <ChevronDown className="h-4 w-4 shrink-0 text-sky-400" />
+                      ) : (
+                        <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+                      )}
+                      <div className="min-w-0">
+                        <div className="truncate text-sm font-semibold text-slate-100">
+                          {member.name}
+                        </div>
+                        <div className="text-[11px] text-slate-400 tabular-nums">
+                          {memberLogs.length} đợt nợ · Đã trả{" "}
+                          <span className="text-emerald-300">
+                            {formatVND(member.paid_amount)}
+                          </span>
+                        </div>
+                      </div>
+                    </button>
+
+                    <div className="shrink-0 text-right tabular-nums">
                       {member.remaining_debt > 0 ? (
-                        <span className="inline-flex items-center rounded-md border border-amber-500/35 bg-amber-500/15 px-2 py-0.5 text-xs font-semibold text-amber-300">
-                          {formatVND(member.remaining_debt)}
+                        <span className="inline-flex items-center rounded-md border border-amber-500/35 bg-amber-500/15 px-2.5 py-1 text-xs font-semibold text-amber-300">
+                          Nợ {formatVND(member.remaining_debt)}
                         </span>
                       ) : (
-                        <span className="inline-flex items-center rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
+                        <span className="inline-flex items-center rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-300">
                           {member.total_debt === 0 ? "0đ" : "Đã xong"}
                         </span>
                       )}
-                    </td>
-                    <td className="px-4 py-3 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center justify-end gap-1.5">
-                        <Button
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => openAdjustModal(member)}
+                      className="min-h-[40px] flex-1 border-sky-400/35 bg-sky-500/10 text-sky-300 hover:bg-sky-500/20"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>Cộng tiền</span>
+                    </Button>
+
+                    {isConfirmingDel ? (
+                      <>
+                        <button
                           type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => openAdjustModal(member)}
-                          className="border-sky-400/35 bg-sky-500/10 text-sky-300 hover:bg-sky-500/20 hover:text-sky-200"
+                          disabled={isDeleting}
+                          onClick={() =>
+                            void handleDeleteMember(member.id, member.name)
+                          }
+                          className="min-h-[40px] rounded-xl bg-rose-600 px-3.5 text-xs font-medium text-white hover:bg-rose-500 disabled:opacity-60 cursor-pointer"
                         >
-                          <Plus className="h-3.5 w-3.5" />
-                          <span>Cộng tiền</span>
-                        </Button>
-
-                        {isConfirmingDel ? (
-                          <>
-                            <button
-                              type="button"
-                              disabled={isDeleting}
-                              onClick={() =>
-                                handleDeleteMember(member.id, member.name)
-                              }
-                              className="rounded-lg bg-rose-600 px-2 py-1 text-xs font-medium text-white hover:bg-rose-500 disabled:opacity-60 cursor-pointer"
-                            >
-                              {isDeleting ? "..." : "Xóa"}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isDeleting}
-                              onClick={() => setConfirmDeleteId(null)}
-                              className="rounded-lg border border-[#1E2D4A] px-2 py-1 text-xs text-slate-300 hover:bg-[#16223A] cursor-pointer"
-                            >
-                              Hủy
-                            </button>
-                          </>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteId(member.id)}
-                            title="Xóa CTV"
-                            aria-label={`Xóa CTV ${member.name}`}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#1E2D4A] bg-[#0B1221] text-slate-400 hover:border-rose-500/40 hover:text-rose-300 cursor-pointer"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {showLogs && (
-        <div className="border-t border-[#1E2D4A] bg-[#0B1221]/80 px-4 py-3 space-y-2">
-          <div className="text-xs font-semibold text-slate-300">
-            Lịch sử cộng / trừ công nợ gần đây
-          </div>
-          {debtLogs.length === 0 ? (
-            <p className="text-xs text-slate-500">Chưa có giao dịch điều chỉnh nào.</p>
-          ) : (
-            <ul className="max-h-56 space-y-1.5 overflow-y-auto pr-1 text-xs">
-              {debtLogs.map((log) => (
-                <li
-                  key={log.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#1E2D4A] bg-[#070D19] px-3 py-2"
-                >
-                  <div className="min-w-0">
-                    <span className="font-medium text-slate-100">
-                      {memberNameById.get(log.member_id) ?? "CTV"}
-                    </span>
-                    {log.note && (
-                      <span className="ml-2 text-slate-400">· {log.note}</span>
+                          {isDeleting ? "..." : "Xác nhận xóa"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isDeleting}
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="min-h-[40px] rounded-xl border border-slate-700 px-3 text-xs text-slate-300 cursor-pointer"
+                        >
+                          Hủy
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(member.id)}
+                        aria-label={`Xóa ${member.name}`}
+                        className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-slate-800 bg-[#091020] text-slate-400 hover:border-rose-500/40 hover:text-rose-300 cursor-pointer"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
                     )}
                   </div>
-                  <div className="flex items-center gap-3 tabular-nums">
-                    <span
-                      className={`font-semibold ${
-                        log.delta_amount > 0
-                          ? "text-amber-300"
-                          : "text-emerald-300"
-                      }`}
-                    >
-                      {log.delta_amount > 0 ? "+" : ""}
-                      {formatVND(log.delta_amount)}
-                    </span>
-                    <span className="text-[11px] text-slate-500">
-                      {formatDateTimeVN(log.created_at)}
-                    </span>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+
+                  {isExpanded && renderMemberDropdownContent(member, memberLogs)}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Desktop Table View (>= md) */}
+          <div className="hidden overflow-x-auto md:block">
+            <table className="w-full border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b border-slate-800 bg-[#091020] text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                  <th scope="col" className="w-10 px-4 py-2.5 tabular-nums">
+                    #
+                  </th>
+                  <th scope="col" className="px-4 py-2.5">
+                    Họ tên
+                  </th>
+                  <th scope="col" className="px-4 py-2.5 text-right">
+                    Tổng vốn
+                  </th>
+                  <th scope="col" className="px-4 py-2.5 text-right">
+                    Đã trả
+                  </th>
+                  <th scope="col" className="px-4 py-2.5 text-right">
+                    Còn nợ
+                  </th>
+                  <th scope="col" className="px-4 py-2.5 text-right">
+                    Thao tác
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/70">
+                {filteredMembers.map((member, idx) => {
+                  const memberLogs = logsByMemberId.get(member.id) ?? [];
+                  const isExpanded = Boolean(expandedIds[member.id]);
+                  const isConfirmingDel = confirmDeleteId === member.id;
+                  const isDeleting = deletingId === member.id;
+
+                  return (
+                    <Fragment key={member.id}>
+                      <tr
+                        className={`transition-colors ${
+                          isExpanded ? "bg-[#131D33]/70" : "hover:bg-[#131D33]/40"
+                        }`}
+                      >
+                        <td className="px-4 py-3 text-xs text-slate-400 tabular-nums">
+                          {idx + 1}
+                        </td>
+                        <td className="px-4 py-3">
+                          <button
+                            type="button"
+                            onClick={() => toggleExpand(member.id)}
+                            className="inline-flex items-center gap-1.5 text-left font-medium text-slate-100 hover:text-sky-300 cursor-pointer"
+                          >
+                            {isExpanded ? (
+                              <ChevronDown className="h-4 w-4 text-sky-400" />
+                            ) : (
+                              <ChevronRight className="h-4 w-4 text-slate-500" />
+                            )}
+                            <span>{member.name}</span>
+                            {memberLogs.length > 0 && (
+                              <span className="rounded-full border border-slate-700 bg-[#091020] px-1.5 py-0.5 text-[10px] text-slate-400 tabular-nums">
+                                {memberLogs.length} đợt
+                              </span>
+                            )}
+                          </button>
+                        </td>
+                        <td className="px-4 py-3 text-right text-xs text-slate-300 tabular-nums whitespace-nowrap">
+                          {formatVND(member.total_debt)}
+                        </td>
+                        <td className="px-4 py-3 text-right text-xs text-emerald-300 tabular-nums whitespace-nowrap">
+                          {formatVND(member.paid_amount)}
+                        </td>
+                        <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap">
+                          {member.remaining_debt > 0 ? (
+                            <span className="inline-flex items-center rounded-md border border-amber-500/35 bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-300">
+                              {formatVND(member.remaining_debt)}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
+                              {member.total_debt === 0 ? "0đ" : "Đã xong"}
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => openAdjustModal(member)}
+                              className="min-h-[36px] border-sky-400/35 bg-sky-500/10 text-sky-300 hover:bg-sky-500/20 hover:text-sky-200"
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                              <span>Cộng tiền</span>
+                            </Button>
+
+                            {isConfirmingDel ? (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={isDeleting}
+                                  onClick={() =>
+                                    void handleDeleteMember(
+                                      member.id,
+                                      member.name
+                                    )
+                                  }
+                                  className="min-h-[36px] rounded-lg bg-rose-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-rose-500 disabled:opacity-60 cursor-pointer"
+                                >
+                                  {isDeleting ? "..." : "Xóa"}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isDeleting}
+                                  onClick={() => setConfirmDeleteId(null)}
+                                  className="min-h-[36px] rounded-lg border border-slate-700 px-2.5 py-1 text-xs text-slate-300 hover:bg-slate-800 cursor-pointer"
+                                >
+                                  Hủy
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(member.id)}
+                                title="Xóa người này"
+                                aria-label={`Xóa ${member.name}`}
+                                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-800 bg-[#091020] text-slate-400 hover:border-rose-500/40 hover:text-rose-300 cursor-pointer"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+
+                      {isExpanded && (
+                        <tr className="bg-[#0B1325]">
+                          <td colSpan={6} className="px-6 py-3">
+                            {renderMemberDropdownContent(member, memberLogs)}
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
 
-      {/* Modal cộng / trừ tiền nhanh */}
+      {/* Modal cộng / trừ tiền nhanh với 5 mốc tùy chỉnh */}
       <ModalDialog
         open={Boolean(adjustTarget)}
         onClose={() => {
@@ -425,7 +771,7 @@ export function AdminCapitalPanel({
       >
         {adjustTarget && (
           <form onSubmit={handleConfirmAdjust} className="space-y-4">
-            <div className="flex items-center justify-between rounded-xl border border-[#1E2D4A] bg-[#0B1221] px-3.5 py-2.5 text-xs tabular-nums">
+            <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-[#091020] px-3.5 py-2.5 text-xs tabular-nums">
               <span className="text-slate-400">Dư nợ hiện tại</span>
               <span className="font-semibold text-amber-300">
                 {formatVND(adjustTarget.remaining_debt)}
@@ -436,10 +782,10 @@ export function AdminCapitalPanel({
               <button
                 type="button"
                 onClick={() => setAdjustSign(1)}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-semibold transition cursor-pointer ${
+                className={`inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-semibold transition cursor-pointer ${
                   adjustSign === 1
                     ? "border-amber-400/50 bg-amber-500/15 text-amber-200"
-                    : "border-[#1E2D4A] bg-[#0B1221] text-slate-400 hover:text-slate-200"
+                    : "border-slate-800 bg-[#091020] text-slate-400 hover:text-slate-200"
                 }`}
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -448,10 +794,10 @@ export function AdminCapitalPanel({
               <button
                 type="button"
                 onClick={() => setAdjustSign(-1)}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-semibold transition cursor-pointer ${
+                className={`inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-semibold transition cursor-pointer ${
                   adjustSign === -1
                     ? "border-emerald-400/50 bg-emerald-500/15 text-emerald-200"
-                    : "border-[#1E2D4A] bg-[#0B1221] text-slate-400 hover:text-slate-200"
+                    : "border-slate-800 bg-[#091020] text-slate-400 hover:text-slate-200"
                 }`}
               >
                 <Minus className="h-3.5 w-3.5" />
@@ -471,20 +817,97 @@ export function AdminCapitalPanel({
                 onChange={(e) =>
                   setAdjustAmountInput(e.target.value.replace(/[^\d]/g, ""))
                 }
-                placeholder="VD: 250000"
-                className="mt-1.5 block w-full rounded-xl border border-[#1E2D4A] bg-[#0B1221] px-3.5 py-2.5 text-base font-semibold text-slate-100 tabular-nums placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                placeholder="Nhập số tiền..."
+                className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-700 bg-[#091020] px-3.5 py-2.5 text-base font-semibold text-slate-100 tabular-nums placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
               />
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {QUICK_AMOUNT_CHIPS.map((chip) => (
-                  <button
-                    key={chip}
-                    type="button"
-                    onClick={() => setAdjustAmountInput(String(chip))}
-                    className="rounded-lg border border-[#1E2D4A] bg-[#0B1221] px-2.5 py-1 text-[11px] font-medium text-slate-300 hover:border-sky-400/40 hover:text-sky-300 tabular-nums cursor-pointer"
-                  >
-                    +{chip / 1000}k
-                  </button>
-                ))}
+
+              {/* Khu vực 5 mốc tiền tự cài lưu theo link quản trị */}
+              <div className="mt-2.5 space-y-2 rounded-xl border border-slate-800/80 bg-[#091020]/70 p-2.5">
+                <div className="flex items-center justify-between text-[11px] text-slate-400">
+                  <span>
+                    Mốc tiền nhanh ({quickAmountSlots.length}/{MAX_CUSTOM_SLOTS})
+                  </span>
+                  {canSaveTypedAsSlot && (
+                    <button
+                      type="button"
+                      disabled={savingSlots}
+                      onClick={() => void handleAddSlotValue(adjustAmountInput)}
+                      className="font-medium text-sky-300 hover:underline cursor-pointer"
+                    >
+                      + Lưu {formatVND(numericTypedAmount)}
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {quickAmountSlots.map((slot) => (
+                    <div
+                      key={slot}
+                      className="inline-flex items-center overflow-hidden rounded-lg border border-slate-700 bg-[#0F172A] text-xs"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setAdjustAmountInput(String(slot))}
+                        className="px-2.5 py-1.5 font-medium text-slate-100 hover:bg-sky-500/20 hover:text-sky-300 tabular-nums cursor-pointer"
+                      >
+                        {formatVND(slot)}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={savingSlots}
+                        onClick={() => void handleRemoveSlot(slot)}
+                        aria-label={`Xóa mốc ${formatVND(slot)}`}
+                        className="border-l border-slate-700 px-1.5 py-1.5 text-slate-400 hover:bg-rose-500/20 hover:text-rose-300 cursor-pointer"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ))}
+
+                  {quickAmountSlots.length < MAX_CUSTOM_SLOTS && !addingSlot && (
+                    <button
+                      type="button"
+                      onClick={() => setAddingSlot(true)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-dashed border-slate-600 px-2.5 py-1.5 text-[11px] font-medium text-slate-300 hover:border-sky-400 hover:text-sky-300 cursor-pointer"
+                    >
+                      <Plus className="h-3 w-3" />
+                      <span>Thêm mốc</span>
+                    </button>
+                  )}
+                </div>
+
+                {addingSlot && (
+                  <div className="flex items-center gap-1.5 pt-1">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={newSlotInput}
+                      onChange={(e) =>
+                        setNewSlotInput(e.target.value.replace(/[^\d]/g, ""))
+                      }
+                      placeholder="VD: 135000"
+                      className="min-h-[34px] flex-1 rounded-lg border border-slate-700 bg-[#060B16] px-2.5 py-1 text-xs text-slate-100 tabular-nums placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={savingSlots}
+                      onClick={() => void handleAddSlotValue(newSlotInput)}
+                    >
+                      Lưu
+                    </Button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddingSlot(false);
+                        setNewSlotInput("");
+                      }}
+                      className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs text-slate-400 hover:text-slate-200 cursor-pointer"
+                    >
+                      Hủy
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -498,7 +921,7 @@ export function AdminCapitalPanel({
                 value={adjustNote}
                 onChange={(e) => setAdjustNote(e.target.value)}
                 placeholder="VD: Lô hàng 30/11"
-                className="mt-1.5 block w-full rounded-xl border border-[#1E2D4A] bg-[#0B1221] px-3.5 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                className="mt-1.5 block min-h-[42px] w-full rounded-xl border border-slate-700 bg-[#091020] px-3.5 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
               />
             </div>
 
@@ -506,13 +929,12 @@ export function AdminCapitalPanel({
               <Button
                 type="button"
                 variant="outline"
-                size="sm"
                 disabled={savingAdjust}
                 onClick={() => setAdjustTarget(null)}
               >
                 Hủy
               </Button>
-              <Button type="submit" size="sm" disabled={savingAdjust}>
+              <Button type="submit" disabled={savingAdjust}>
                 {savingAdjust ? (
                   <>
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -527,13 +949,13 @@ export function AdminCapitalPanel({
         )}
       </ModalDialog>
 
-      {/* Modal thêm CTV mới */}
+      {/* Modal thêm người mới */}
       <ModalDialog
         open={addOpen}
         onClose={() => {
           if (!savingAdd) setAddOpen(false);
         }}
-        title="Thêm Cộng tác viên mới"
+        title="Thêm người mới"
         maxWidthClass="max-w-lg"
       >
         <form onSubmit={handleAddMembers} className="space-y-4">
@@ -552,14 +974,14 @@ export function AdminCapitalPanel({
 
           <div>
             <label className="block text-xs font-medium text-slate-300">
-              Tên CTV (mỗi người 1 dòng)
+              Danh sách tên (mỗi người 1 dòng)
             </label>
             <textarea
               rows={5}
               value={newNamesRaw}
               onChange={(e) => setNewNamesRaw(e.target.value)}
               placeholder={"Nguyễn Văn An\nTrần Thị Bình"}
-              className="mt-1.5 block w-full rounded-xl border border-[#1E2D4A] bg-[#0B1221] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+              className="mt-1.5 block w-full rounded-xl border border-slate-700 bg-[#091020] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
             />
           </div>
 
@@ -567,13 +989,12 @@ export function AdminCapitalPanel({
             <Button
               type="button"
               variant="outline"
-              size="sm"
               disabled={savingAdd}
               onClick={() => setAddOpen(false)}
             >
               Đóng
             </Button>
-            <Button type="submit" size="sm" disabled={savingAdd}>
+            <Button type="submit" disabled={savingAdd}>
               {savingAdd ? (
                 <>
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -582,7 +1003,7 @@ export function AdminCapitalPanel({
               ) : (
                 <>
                   <UserPlus className="h-3.5 w-3.5" />
-                  <span>Lưu CTV mới</span>
+                  <span>Lưu danh sách</span>
                 </>
               )}
             </Button>

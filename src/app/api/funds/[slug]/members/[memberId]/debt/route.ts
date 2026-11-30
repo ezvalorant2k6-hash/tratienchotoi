@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   adjustCapitalMemberDebt,
+  appendFundAuditLog,
   computeCapitalMemberSummaries,
   getFundBySlug,
   listCapitalDebtLogs,
   listCapitalMembers,
+  listFundAuditLogs,
   listSubmissionsByFundId,
   verifyAdminToken,
 } from "@/lib/storage";
@@ -70,15 +72,24 @@ export async function POST(
     );
     if (!result) {
       return NextResponse.json(
-        { error: "Không tìm thấy CTV này." },
+        { error: "Không tìm thấy người này." },
         { status: 404 }
       );
     }
 
-    const [members, submissions, debtLogs] = await Promise.all([
+    await appendFundAuditLog({
+      fund_id: fund.id,
+      action: "adjust_debt",
+      target_name: result.member.name,
+      amount: result.log.delta_amount,
+      detail: result.log.note ?? (result.log.delta_amount > 0 ? "Ghi nợ mới" : "Giảm nợ"),
+    });
+
+    const [members, submissions, debtLogs, auditLogs] = await Promise.all([
       listCapitalMembers(fund.id),
       listSubmissionsByFundId(fund.id),
       listCapitalDebtLogs(fund.id),
+      listFundAuditLogs(fund.id),
     ]);
 
     return NextResponse.json({
@@ -86,6 +97,7 @@ export async function POST(
       log: result.log,
       capitalMembers: computeCapitalMemberSummaries(members, submissions),
       debtLogs,
+      auditLogs,
     });
   } catch (error) {
     const message =

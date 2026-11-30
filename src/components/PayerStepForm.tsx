@@ -44,24 +44,24 @@ function getSpeedAchievement(seconds: number): {
 } {
   if (seconds < 300) {
     return {
-      label: "⚡ Nộp siêu tốc",
+      label: "Nộp siêu tốc",
       className: "border-amber-400/30 bg-amber-500/10 text-amber-300",
     };
   }
   if (seconds < 3600) {
     return {
-      label: "🚀 Nhanh như chớp",
+      label: "Nhanh gọn",
       className: "border-sky-400/30 bg-sky-500/10 text-sky-300",
     };
   }
   if (seconds < 86400) {
     return {
-      label: "✨ Đúng hẹn chuẩn chỉnh",
+      label: "Đúng hẹn",
       className: "border-emerald-400/30 bg-emerald-500/10 text-emerald-300",
     };
   }
   return {
-    label: "🐾 Đã hoàn thành",
+    label: "Đã hoàn thành",
     className: "border-slate-600/50 bg-slate-800/70 text-slate-300",
   };
 }

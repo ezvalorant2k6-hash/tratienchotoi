@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { Calendar, Check, Copy, Lock, RefreshCw } from "lucide-react";
+import { Calendar, Check, CheckCircle2, Copy, Lock, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import {
   computeUnpaidMembers,
@@ -192,13 +192,13 @@ export function PublicFundClient({
   };
 
   return (
-    <div className="min-h-screen bg-[#070D19] bg-dot-pattern relative">
+    <div className="min-h-dvh bg-[#060B16] bg-dot-pattern relative">
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-[radial-gradient(ellipse_at_top,rgba(56,189,248,0.12),transparent_70%)]"
       />
 
-      <header className="relative border-b border-[#1E2D4A] bg-[#0B1221]/85 backdrop-blur-md">
+      <header className="relative border-b border-slate-800/80 bg-[#091020]/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <Link
             href="/"
@@ -247,7 +247,7 @@ export function PublicFundClient({
 
       <main className="relative mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8 space-y-6">
         {/* Progress Header Card (Screenshot-ready) */}
-        <section className="rounded-2xl border border-[#1E2D4A] bg-[#0F172A]/95 p-5 shadow-lg shadow-black/25">
+        <section className="rounded-2xl border border-slate-700/60 bg-[#0F172A]/95 p-5 shadow-xl shadow-black/30">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
@@ -260,11 +260,11 @@ export function PublicFundClient({
                     className="h-4 w-4 rounded-full object-cover"
                   />
                   <span>
-                    {isCapitalMode ? "Thu hồi vốn CTV" : "Trợ lý thu quỹ"}
+                    {isCapitalMode ? "Thu hồi vốn" : "Trợ lý thu quỹ"}
                   </span>
                 </span>
                 {createdAtLabel && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-[#1E2D4A] bg-[#0B1221] px-2.5 py-0.5 text-[11px] text-slate-400 tabular-nums">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-slate-800 bg-[#091020] px-2.5 py-0.5 text-[11px] text-slate-400 tabular-nums">
                     <Calendar className="h-3 w-3 text-sky-400" />
                     Tạo lúc {createdAtLabel}
                   </span>
@@ -272,18 +272,19 @@ export function PublicFundClient({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-xl font-semibold tracking-tight text-slate-100 sm:text-2xl">
+                <h1 className="text-xl font-semibold tracking-tight text-slate-50 sm:text-2xl">
                   {fund.title}
                 </h1>
                 {!isCapitalMode && progressPercent >= 100 && (
                   <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">
-                    🎉 Đã thu đủ quỹ!
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    Đã thu đủ quỹ
                   </span>
                 )}
               </div>
               <p className="text-xs text-slate-400 tabular-nums">
                 {isCapitalMode ? (
-                  <>Đang có {indebtedMembersCount} CTV cần thanh toán</>
+                  <>Đang có {indebtedMembersCount} người cần thanh toán</>
                 ) : (
                   <>
                     Mức thu:{" "}

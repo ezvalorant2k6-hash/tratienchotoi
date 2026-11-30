@@ -11,6 +11,7 @@ import {
   Copy,
   ExternalLink,
   Eye,
+  History,
   Info,
   Lock,
   Pencil,
@@ -33,11 +34,14 @@ import {
 } from "@/lib/vietnamese";
 import type {
   AdminSubmission,
+  AiStatus,
   CapitalDebtLog,
   CapitalMemberSummary,
+  FundAuditLog,
   PublicFund,
 } from "@/types/fund";
 import { NumberTicker } from "@/components/magic/NumberTicker";
+import { AdminAuditLogModal } from "./AdminAuditLogModal";
 import { AdminCapitalPanel } from "./AdminCapitalPanel";
 import { StatusBadge } from "./FundSummaryTable";
 import { ModalDialog } from "./ModalDialog";
@@ -47,6 +51,7 @@ interface AdminFundClientProps {
   initialSubmissions: AdminSubmission[];
   initialCapitalMembers?: CapitalMemberSummary[];
   initialDebtLogs?: CapitalDebtLog[];
+  initialAuditLogs?: FundAuditLog[];
   adminToken: string;
 }
 
@@ -55,6 +60,7 @@ export function AdminFundClient({
   initialSubmissions,
   initialCapitalMembers = [],
   initialDebtLogs = [],
+  initialAuditLogs = [],
   adminToken,
 }: AdminFundClientProps) {
   const [fund, setFund] = useState<PublicFund>(initialFund);
@@ -64,6 +70,8 @@ export function AdminFundClient({
     initialCapitalMembers
   );
   const [debtLogs, setDebtLogs] = useState<CapitalDebtLog[]>(initialDebtLogs);
+  const [auditLogs, setAuditLogs] = useState<FundAuditLog[]>(initialAuditLogs);
+  const [auditLogOpen, setAuditLogOpen] = useState(false);
   const isCapitalMode = fund.mode === "capital";
   const [copiedKey, setCopiedKey] = useState<
     "public" | "admin" | "unpaid" | null
@@ -139,6 +147,9 @@ export function AdminFundClient({
           if (Array.isArray(data.debtLogs)) {
             setDebtLogs(data.debtLogs);
           }
+          if (Array.isArray(data.auditLogs)) {
+            setAuditLogs(data.auditLogs);
+          }
         }
       } catch {
         // Ignore transient poll errors
@@ -183,9 +194,70 @@ export function AdminFundClient({
         if (Array.isArray(data.debtLogs)) {
           setDebtLogs(data.debtLogs);
         }
+        if (Array.isArray(data.auditLogs)) {
+          setAuditLogs(data.auditLogs);
+        }
       }
     } finally {
       setRefreshing(false);
+    }
+  };
+
+  const handleUndoSubmissionPatch = async (
+    subId: string,
+    snapshot: { amount_paid: number; ai_status: AiStatus; ai_note: string | null }
+  ) => {
+    try {
+      const res = await fetch(
+        `/api/funds/${fund.slug}/submissions/${subId}?token=${encodeURIComponent(
+          adminToken
+        )}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...snapshot, is_undo: true }),
+        }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        setSubmissions((prev) =>
+          prev.map((item) => (item.id === subId ? data.submission : item))
+        );
+        if (Array.isArray(data.auditLogs)) {
+          setAuditLogs(data.auditLogs);
+        }
+        if (isCapitalMode) await handleRefresh();
+        toast.success("Đã hoàn tác thao tác trước đó");
+      }
+    } catch {
+      toast.error("Không thể hoàn tác lúc này.");
+    }
+  };
+
+  const handleRestoreSubmission = async (subId: string, payerName: string) => {
+    try {
+      const res = await fetch(
+        `/api/funds/${fund.slug}/submissions/${subId}/restore?token=${encodeURIComponent(
+          adminToken
+        )}`,
+        { method: "POST" }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        setSubmissions((prev) =>
+          sortByVietnameseLastName(
+            [...prev, data.submission as AdminSubmission],
+            (s) => s.payer_name
+          )
+        );
+        if (Array.isArray(data.auditLogs)) {
+          setAuditLogs(data.auditLogs);
+        }
+        if (isCapitalMode) await handleRefresh();
+        toast.success(`Đã khôi phục bill của ${payerName}`);
+      }
+    } catch {
+      toast.error("Không thể khôi phục lượt nộp.");
     }
   };
 
@@ -207,8 +279,21 @@ export function AdminFundClient({
         setSubmissions((prev) =>
           prev.map((item) => (item.id === sub.id ? data.submission : item))
         );
+        if (Array.isArray(data.auditLogs)) {
+          setAuditLogs(data.auditLogs);
+        }
         if (isCapitalMode) await handleRefresh();
-        toast.success(`Đã duyệt bill của ${sub.payer_name}`);
+        toast.success(`Đã duyệt bill của ${sub.payer_name}`, {
+          duration: 5000,
+          action: data.previousSnapshot
+            ? {
+                label: "Hoàn tác",
+                onClick: () => {
+                  void handleUndoSubmissionPatch(sub.id, data.previousSnapshot);
+                },
+              }
+            : undefined,
+        });
       }
     } finally {
       setBusyId(null);
@@ -240,8 +325,21 @@ export function AdminFundClient({
           prev.map((item) => (item.id === sub.id ? data.submission : item))
         );
         setEditingId(null);
+        if (Array.isArray(data.auditLogs)) {
+          setAuditLogs(data.auditLogs);
+        }
         if (isCapitalMode) await handleRefresh();
-        toast.success("Đã cập nhật số tiền thực nhận");
+        toast.success("Đã cập nhật số tiền thực nhận", {
+          duration: 5000,
+          action: data.previousSnapshot
+            ? {
+                label: "Hoàn tác",
+                onClick: () => {
+                  void handleUndoSubmissionPatch(sub.id, data.previousSnapshot);
+                },
+              }
+            : undefined,
+        });
       }
     } finally {
       setBusyId(null);
@@ -258,10 +356,23 @@ export function AdminFundClient({
         { method: "DELETE" }
       );
       if (res.ok) {
+        const data = await res.json();
+        const payerName = (data.payerName as string) || "người nộp";
         setSubmissions((prev) => prev.filter((item) => item.id !== subId));
         setConfirmDeleteId(null);
+        if (Array.isArray(data.auditLogs)) {
+          setAuditLogs(data.auditLogs);
+        }
         if (isCapitalMode) await handleRefresh();
-        toast.success("Đã xóa lượt nộp");
+        toast.success(`Đã xóa bill của ${payerName}`, {
+          duration: 5000,
+          action: {
+            label: "Hoàn tác",
+            onClick: () => {
+              void handleRestoreSubmission(subId, payerName);
+            },
+          },
+        });
       }
     } finally {
       setBusyId(null);
@@ -334,9 +445,9 @@ export function AdminFundClient({
   );
 
   return (
-    <div className="min-h-screen bg-[#070D19] bg-dot-pattern">
-      <header className="border-b border-[#1E2D4A] bg-[#0B1221]/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+    <div className="min-h-dvh bg-[#060B16] bg-dot-pattern">
+      <header className="border-b border-slate-800/80 bg-[#091020]/90 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
             <Link
               href="/"
@@ -353,14 +464,27 @@ export function AdminFundClient({
             </Link>
             <span className="inline-flex items-center gap-1 rounded-full border border-sky-400/30 bg-sky-500/10 px-2.5 py-0.5 text-[11px] font-medium text-sky-300">
               <Lock className="h-3 w-3 text-sky-400" />
-              Quản trị người thu
+              Quản trị
             </span>
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setAuditLogOpen(true)}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-700/80 bg-[#0F172A] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:border-sky-400/40 hover:bg-[#131D33] cursor-pointer"
+            >
+              <History className="h-3.5 w-3.5 text-sky-400" />
+              <span>Nhật ký</span>
+              {auditLogs.length > 0 && (
+                <span className="rounded-full bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300 tabular-nums">
+                  {auditLogs.length}
+                </span>
+              )}
+            </button>
             <Link
               href={`/f/${fund.slug}`}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#1E2D4A] bg-[#0F172A] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-[#16223A]"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-700/80 bg-[#0F172A] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-[#131D33]"
             >
               <span>Trang công khai</span>
               <ExternalLink className="h-3 w-3" />
@@ -369,12 +493,12 @@ export function AdminFundClient({
               type="button"
               onClick={handleRefresh}
               disabled={refreshing}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#1E2D4A] bg-[#0F172A] px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:bg-[#16223A] hover:text-white"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-700/80 bg-[#0F172A] px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:bg-[#131D33] hover:text-white cursor-pointer"
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
               />
-              <span>Làm mới</span>
+              <span className="hidden sm:inline">Làm mới</span>
             </button>
           </div>
         </div>
@@ -382,15 +506,15 @@ export function AdminFundClient({
 
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8 space-y-6">
         {/* Top Summary + Share Links */}
-        <section className="rounded-2xl border border-[#1E2D4A] bg-[#0F172A]/95 p-5 shadow-lg shadow-black/25 space-y-4">
+        <section className="rounded-2xl border border-slate-700/60 bg-[#0F172A]/95 p-5 shadow-xl shadow-black/30 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-xl font-semibold tracking-tight text-slate-100">
+                <h1 className="text-xl font-semibold tracking-tight text-slate-50">
                   {fund.title}
                 </h1>
                 {createdAtLabel && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-[#1E2D4A] bg-[#0B1221] px-2.5 py-0.5 text-[11px] text-slate-400 tabular-nums">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-slate-800 bg-[#091020] px-2.5 py-0.5 text-[11px] text-slate-400 tabular-nums">
                     <Calendar className="h-3 w-3 text-sky-400" />
                     Tạo lúc {createdAtLabel}
                   </span>
@@ -398,7 +522,7 @@ export function AdminFundClient({
               </div>
               <p className="text-xs text-slate-400 tabular-nums">
                 {isCapitalMode
-                  ? `Chế độ Thu hồi vốn CTV · ${capitalMembers.length} cộng tác viên`
+                  ? `Chế độ Thu hồi vốn · ${capitalMembers.length} người`
                   : `Mức thu: ${formatVND(fund.amount_per_person)} / người · Mục tiêu ${fund.target_people} người (${formatVND(targetTotal)})`}
               </p>
             </div>
@@ -542,16 +666,26 @@ export function AdminFundClient({
             adminToken={adminToken}
             members={capitalMembers}
             debtLogs={debtLogs}
-            onUpdated={(nextMembers, nextLogs) => {
-              setCapitalMembers(nextMembers);
-              setDebtLogs(nextLogs);
+            quickAmountSlots={fund.quick_amount_slots ?? []}
+            onUpdated={({ members, debtLogs: nextDebtLogs, auditLogs: nextAudit }) => {
+              setCapitalMembers(members);
+              setDebtLogs(nextDebtLogs);
+              if (Array.isArray(nextAudit)) {
+                setAuditLogs(nextAudit);
+              }
+            }}
+            onSlotsUpdated={(slots, nextAudit) => {
+              setFund((prev) => ({ ...prev, quick_amount_slots: slots }));
+              if (Array.isArray(nextAudit)) {
+                setAuditLogs(nextAudit);
+              }
             }}
             onRefreshAll={handleRefresh}
           />
         )}
 
         {/* Admin Submissions Table */}
-        <section className="overflow-hidden rounded-2xl border border-[#1E2D4A] bg-[#0F172A]/95 shadow-lg shadow-black/25">
+        <section className="overflow-hidden rounded-2xl border border-slate-700/60 bg-[#0F172A]/95 shadow-xl shadow-black/30">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1E2D4A] px-4 py-3">
             <h2
               id={tableHeadingId}
@@ -917,6 +1051,11 @@ export function AdminFundClient({
           </div>
         </div>
       </ModalDialog>
+      <AdminAuditLogModal
+        open={auditLogOpen}
+        onClose={() => setAuditLogOpen(false)}
+        logs={auditLogs}
+      />
     </div>
   );
 }

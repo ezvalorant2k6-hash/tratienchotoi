@@ -202,8 +202,9 @@ export function FundSummaryTable({
           </div>
 
           {unpaidMembers.length === 0 ? (
-            <p className="pt-3 text-xs font-medium text-emerald-400">
-              🎉 Tất cả thành viên trong danh sách đều đã nộp đủ.
+            <p className="inline-flex items-center gap-1.5 pt-3 text-xs font-medium text-emerald-400">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              <span>Tất cả thành viên trong danh sách đều đã nộp đủ.</span>
             </p>
           ) : (
             <div className="mt-3 flex flex-wrap gap-1.5">

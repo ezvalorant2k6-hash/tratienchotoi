@@ -4,6 +4,7 @@ import {
   getFundBySlug,
   listCapitalDebtLogs,
   listCapitalMembers,
+  listFundAuditLogs,
   listSubmissionsByFundId,
   purgeExpiredProofsForFund,
   toPublicFund,
@@ -68,10 +69,11 @@ export default async function AdminFundPage({
 
   await purgeExpiredProofsForFund(fund);
 
-  const [submissions, rawCapitalMembers, debtLogs] = await Promise.all([
+  const [submissions, rawCapitalMembers, debtLogs, auditLogs] = await Promise.all([
     listSubmissionsByFundId(fund.id),
     fund.mode === "capital" ? listCapitalMembers(fund.id) : Promise.resolve([]),
     fund.mode === "capital" ? listCapitalDebtLogs(fund.id) : Promise.resolve([]),
+    listFundAuditLogs(fund.id),
   ]);
   const sorted = sortByVietnameseLastName(submissions, (s) => s.payer_name);
   const adminSubmissions: AdminSubmission[] = sorted.map((sub) => ({
@@ -95,6 +97,7 @@ export default async function AdminFundPage({
       initialSubmissions={adminSubmissions}
       initialCapitalMembers={capitalMembers}
       initialDebtLogs={debtLogs}
+      initialAuditLogs={auditLogs}
       adminToken={token}
     />
   );

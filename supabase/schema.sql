@@ -17,6 +17,7 @@ create table if not exists public.funds (
   qr_account_number text,
   qr_bank_name text,
   expected_members text[] not null default '{}',
+  quick_amount_slots integer[] not null default '{}',
   created_at timestamptz not null default now()
 );
 
@@ -25,8 +26,8 @@ create table if not exists public.capital_members (
   fund_id uuid not null references public.funds(id) on delete cascade,
   name text not null,
   total_debt integer not null default 0 check (total_debt >= 0),
-  created_at timestamptz not null default now(),
-  unique (fund_id, name)
+  deleted_at timestamptz,
+  created_at timestamptz not null default now()
 );
 
 create table if not exists public.capital_debt_logs (
@@ -35,6 +36,7 @@ create table if not exists public.capital_debt_logs (
   member_id uuid not null references public.capital_members(id) on delete cascade,
   delta_amount integer not null check (delta_amount <> 0),
   note text,
+  deleted_at timestamptz,
   created_at timestamptz not null default now()
 );
 
@@ -50,23 +52,39 @@ create table if not exists public.submissions (
   ai_extracted_amount integer,
   ai_extracted_recipient text,
   submitted_after_seconds integer not null default 0,
+  deleted_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.fund_audit_logs (
+  id uuid primary key default gen_random_uuid(),
+  fund_id uuid not null references public.funds(id) on delete cascade,
+  action text not null,
+  target_name text,
+  amount integer,
+  detail text,
   created_at timestamptz not null default now()
 );
 
 create index if not exists idx_funds_slug on public.funds(slug);
+create unique index if not exists idx_capital_members_active_name on public.capital_members(fund_id, name) where deleted_at is null;
 create index if not exists idx_capital_members_fund_id on public.capital_members(fund_id);
+create index if not exists idx_capital_members_deleted_at on public.capital_members(fund_id, deleted_at);
 create index if not exists idx_capital_debt_logs_fund_id on public.capital_debt_logs(fund_id, created_at desc);
 create index if not exists idx_capital_debt_logs_member_id on public.capital_debt_logs(member_id, created_at desc);
 create index if not exists idx_submissions_fund_id on public.submissions(fund_id, created_at desc);
 create index if not exists idx_submissions_member_id on public.submissions(member_id);
+create index if not exists idx_submissions_deleted_at on public.submissions(fund_id, deleted_at);
+create index if not exists idx_fund_audit_logs_fund_id on public.fund_audit_logs(fund_id, created_at desc);
 
 -- Bật RLS để khóa truy cập trực tiếp từ anon/public; server dùng service_role key để đọc/ghi có kiểm soát.
 alter table public.funds enable row level security;
 alter table public.capital_members enable row level security;
 alter table public.capital_debt_logs enable row level security;
 alter table public.submissions enable row level security;
+alter table public.fund_audit_logs enable row level security;
 
-grant all privileges on table public.funds, public.capital_members, public.capital_debt_logs, public.submissions to service_role;
+grant all privileges on table public.funds, public.capital_members, public.capital_debt_logs, public.submissions, public.fund_audit_logs to service_role;
 
 -- Storage buckets (qr-codes: public read, payment-proofs: private, chỉ đọc qua signed URL ở trang Admin)
 insert into storage.buckets (id, name, public)

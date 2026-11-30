@@ -28,15 +28,15 @@ export function StickyQrCard({ fund }: StickyQrCardProps) {
 
   return (
     <>
-      <aside className="overflow-hidden rounded-2xl border border-[#1E2D4A] bg-[#0F172A]/95 shadow-lg shadow-black/25 lg:sticky lg:top-6">
-        <div className="h-1 w-full bg-gradient-to-r from-blue-500 to-sky-400" />
+      <aside className="overflow-hidden rounded-2xl border border-slate-700/60 bg-[#0F172A]/95 shadow-xl shadow-black/30 lg:sticky lg:top-6">
+        <div className="h-1 w-full bg-gradient-to-r from-sky-500 via-blue-500 to-emerald-400" />
         <div className="p-4">
-          <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#1E2D4A]">
+          <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3">
             <div className="flex items-center gap-1.5 text-xs font-medium text-slate-300">
               <QrCode className="h-3.5 w-3.5 text-sky-400" />
               <span>Mã QR nhận tiền</span>
             </div>
-            <span className="inline-flex items-center rounded-full bg-gradient-to-r from-blue-600 to-sky-500 px-2.5 py-0.5 text-xs font-semibold text-white tabular-nums shadow-xs">
+            <span className="inline-flex items-center rounded-full border border-sky-400/30 bg-sky-500/15 px-2.5 py-0.5 text-xs font-semibold text-sky-300 tabular-nums">
               {isCapitalMode ? "Thu hồi vốn" : formatVND(fund.amount_per_person)}
             </span>
           </div>
@@ -45,7 +45,7 @@ export function StickyQrCard({ fund }: StickyQrCardProps) {
             <button
               type="button"
               onClick={() => setZoomOpen(true)}
-              className="group relative mx-auto w-28 shrink-0 overflow-hidden rounded-xl border border-slate-700/80 bg-white p-1.5 transition hover:border-sky-400 sm:w-44"
+              className="group relative mx-auto w-28 shrink-0 overflow-hidden rounded-xl border border-slate-600/80 bg-white p-1.5 transition hover:border-sky-400 sm:w-44 cursor-pointer"
               aria-label="Phóng to mã QR"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}

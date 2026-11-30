@@ -6,10 +6,12 @@ import { isProofExpired, PROOF_RETENTION_MS } from "@/lib/retention";
 import { normalizeName, sortByVietnameseLastName } from "@/lib/vietnamese";
 import type {
   AiStatus,
+  AuditLogAction,
   CapitalDebtLog,
   CapitalMember,
   CapitalMemberSummary,
   Fund,
+  FundAuditLog,
   FundMode,
   PublicCapitalMember,
   PublicFund,
@@ -30,6 +32,7 @@ interface LocalDbSchema {
   submissions: Submission[];
   capitalMembers: CapitalMember[];
   capitalDebtLogs: CapitalDebtLog[];
+  fundAuditLogs: FundAuditLog[];
 }
 
 let writeQueue: Promise<unknown> = Promise.resolve();
@@ -70,20 +73,45 @@ async function readLocalDb(): Promise<LocalDbSchema> {
     const parsed = JSON.parse(raw) as Partial<LocalDbSchema>;
     return {
       funds: Array.isArray(parsed.funds)
-        ? parsed.funds.map((f) => ({ ...f, mode: f.mode ?? "fixed" }))
+        ? parsed.funds.map((f) => ({
+            ...f,
+            mode: f.mode ?? "fixed",
+            quick_amount_slots: Array.isArray(f.quick_amount_slots)
+              ? f.quick_amount_slots
+              : [],
+          }))
         : [],
       submissions: Array.isArray(parsed.submissions)
-        ? parsed.submissions.map((s) => ({ ...s, member_id: s.member_id ?? null }))
+        ? parsed.submissions.map((s) => ({
+            ...s,
+            member_id: s.member_id ?? null,
+            deleted_at: s.deleted_at ?? null,
+          }))
         : [],
       capitalMembers: Array.isArray(parsed.capitalMembers)
-        ? parsed.capitalMembers
+        ? parsed.capitalMembers.map((m) => ({
+            ...m,
+            deleted_at: m.deleted_at ?? null,
+          }))
         : [],
       capitalDebtLogs: Array.isArray(parsed.capitalDebtLogs)
-        ? parsed.capitalDebtLogs
+        ? parsed.capitalDebtLogs.map((l) => ({
+            ...l,
+            deleted_at: l.deleted_at ?? null,
+          }))
+        : [],
+      fundAuditLogs: Array.isArray(parsed.fundAuditLogs)
+        ? parsed.fundAuditLogs
         : [],
     };
   } catch {
-    return { funds: [], submissions: [], capitalMembers: [], capitalDebtLogs: [] };
+    return {
+      funds: [],
+      submissions: [],
+      capitalMembers: [],
+      capitalDebtLogs: [],
+      fundAuditLogs: [],
+    };
   }
 }
 
@@ -136,7 +164,13 @@ export function verifyAdminToken(fund: Fund, token: string | null): boolean {
 export function toPublicFund(fund: Fund): PublicFund {
   const { admin_token: _ignored, ...rest } = fund;
   void _ignored;
-  return { ...rest, mode: rest.mode ?? "fixed" };
+  return {
+    ...rest,
+    mode: rest.mode ?? "fixed",
+    quick_amount_slots: Array.isArray(rest.quick_amount_slots)
+      ? rest.quick_amount_slots
+      : [],
+  };
 }
 
 export function toPublicSubmission(sub: Submission): PublicSubmission {
@@ -201,6 +235,7 @@ export async function createFund(input: CreateFundInput): Promise<Fund> {
       qr_account_number: input.qr_account_number,
       qr_bank_name: input.qr_bank_name,
       expected_members: input.expected_members,
+      quick_amount_slots: [],
       created_at,
     };
 
@@ -227,6 +262,7 @@ export async function createFund(input: CreateFundInput): Promise<Fund> {
           fund_id: id,
           name: clean,
           total_debt: 0,
+          deleted_at: null,
           created_at,
         });
       }
@@ -236,13 +272,19 @@ export async function createFund(input: CreateFundInput): Promise<Fund> {
           .insert(memberRows);
         if (memberErr) {
           throw new Error(
-            `Không thể lưu danh sách CTV ban đầu: ${memberErr.message}`
+            `Không thể lưu danh sách ban đầu: ${memberErr.message}`
           );
         }
       }
     }
 
-    return { ...(data as Fund), mode: (data as Fund).mode ?? "fixed" };
+    return {
+      ...(data as Fund),
+      mode: (data as Fund).mode ?? "fixed",
+      quick_amount_slots: Array.isArray((data as Fund).quick_amount_slots)
+        ? (data as Fund).quick_amount_slots
+        : [],
+    };
   }
 
   // Local fallback mode
@@ -264,6 +306,7 @@ export async function createFund(input: CreateFundInput): Promise<Fund> {
     qr_account_number: input.qr_account_number,
     qr_bank_name: input.qr_bank_name,
     expected_members: input.expected_members,
+    quick_amount_slots: [],
     created_at,
   };
 
@@ -282,6 +325,7 @@ export async function createFund(input: CreateFundInput): Promise<Fund> {
           fund_id: id,
           name: clean,
           total_debt: 0,
+          deleted_at: null,
           created_at,
         });
       }
@@ -332,12 +376,27 @@ export async function getFundBySlug(slug: string): Promise<Fund | null> {
       .eq("slug", slug)
       .maybeSingle();
     if (error || !data) return null;
-    return { ...(data as Fund), mode: (data as Fund).mode ?? "fixed" };
+    const f = data as Fund;
+    return {
+      ...f,
+      mode: f.mode ?? "fixed",
+      quick_amount_slots: Array.isArray(f.quick_amount_slots)
+        ? f.quick_amount_slots
+        : [],
+    };
   }
 
   const db = await readLocalDb();
   const found = db.funds.find((f) => f.slug === slug);
-  return found ? { ...found, mode: found.mode ?? "fixed" } : null;
+  return found
+    ? {
+        ...found,
+        mode: found.mode ?? "fixed",
+        quick_amount_slots: Array.isArray(found.quick_amount_slots)
+          ? found.quick_amount_slots
+          : [],
+      }
+    : null;
 }
 
 export async function listSubmissionsByFundId(
@@ -349,41 +408,64 @@ export async function listSubmissionsByFundId(
       .from("submissions")
       .select("*")
       .eq("fund_id", fundId)
+      .is("deleted_at", null)
       .order("created_at", { ascending: true });
     if (error || !data) return [];
     return (data as Submission[]).map((s) => ({
       ...s,
       member_id: s.member_id ?? null,
+      deleted_at: s.deleted_at ?? null,
     }));
   }
 
   const db = await readLocalDb();
   return db.submissions
-    .filter((s) => s.fund_id === fundId)
-    .map((s) => ({ ...s, member_id: s.member_id ?? null }));
+    .filter((s) => s.fund_id === fundId && !s.deleted_at)
+    .map((s) => ({
+      ...s,
+      member_id: s.member_id ?? null,
+      deleted_at: s.deleted_at ?? null,
+    }));
 }
 
 export async function getSubmissionById(
   fundId: string,
-  submissionId: string
+  submissionId: string,
+  options?: { includeDeleted?: boolean }
 ): Promise<Submission | null> {
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseAdmin();
-    const { data, error } = await supabase
+    let query = supabase
       .from("submissions")
       .select("*")
       .eq("fund_id", fundId)
-      .eq("id", submissionId)
-      .maybeSingle();
+      .eq("id", submissionId);
+    if (!options?.includeDeleted) {
+      query = query.is("deleted_at", null);
+    }
+    const { data, error } = await query.maybeSingle();
     if (error || !data) return null;
-    return { ...(data as Submission), member_id: (data as Submission).member_id ?? null };
+    return {
+      ...(data as Submission),
+      member_id: (data as Submission).member_id ?? null,
+      deleted_at: (data as Submission).deleted_at ?? null,
+    };
   }
 
   const db = await readLocalDb();
   const found = db.submissions.find(
-    (s) => s.fund_id === fundId && s.id === submissionId
+    (s) =>
+      s.fund_id === fundId &&
+      s.id === submissionId &&
+      (options?.includeDeleted ? true : !s.deleted_at)
   );
-  return found ? { ...found, member_id: found.member_id ?? null } : null;
+  return found
+    ? {
+        ...found,
+        member_id: found.member_id ?? null,
+        deleted_at: found.deleted_at ?? null,
+      }
+    : null;
 }
 
 export interface CreateSubmissionInput {
@@ -531,48 +613,68 @@ export async function updateSubmission(
 export async function deleteSubmission(
   fundId: string,
   submissionId: string
-): Promise<boolean> {
+): Promise<Submission | null> {
+  const now = new Date().toISOString();
   if (isSupabaseConfigured()) {
     const existing = await getSubmissionById(fundId, submissionId);
-    if (!existing) return false;
+    if (!existing) return null;
 
     const supabase = getSupabaseAdmin();
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("submissions")
-      .delete()
+      .update({ deleted_at: now })
       .eq("fund_id", fundId)
-      .eq("id", submissionId);
+      .eq("id", submissionId)
+      .is("deleted_at", null)
+      .select()
+      .maybeSingle();
 
-    if (error) return false;
-
-    if (existing.proof_image_path) {
-      await supabase.storage
-        .from(PROOF_BUCKET)
-        .remove([existing.proof_image_path])
-        .catch(() => undefined);
-    }
-
-    return true;
+    if (error || !data) return null;
+    return data as Submission;
   }
 
   return withLocalLock(async () => {
     const db = await readLocalDb();
     const idx = db.submissions.findIndex(
-      (s) => s.fund_id === fundId && s.id === submissionId
+      (s) => s.fund_id === fundId && s.id === submissionId && !s.deleted_at
     );
-    if (idx === -1) return false;
+    if (idx === -1) return null;
 
-    const [removed] = db.submissions.splice(idx, 1);
+    db.submissions[idx] = { ...db.submissions[idx], deleted_at: now };
     await writeLocalDb(db);
+    return db.submissions[idx];
+  });
+}
 
-    if (removed.proof_image_path) {
-      const safeName = path.basename(removed.proof_image_path);
-      await fs
-        .unlink(path.join(LOCAL_PROOF_DIR, safeName))
-        .catch(() => undefined);
-    }
+export async function restoreSubmission(
+  fundId: string,
+  submissionId: string
+): Promise<Submission | null> {
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseAdmin();
+    const { data, error } = await supabase
+      .from("submissions")
+      .update({ deleted_at: null })
+      .eq("fund_id", fundId)
+      .eq("id", submissionId)
+      .not("deleted_at", "is", null)
+      .select()
+      .maybeSingle();
 
-    return true;
+    if (error || !data) return null;
+    return data as Submission;
+  }
+
+  return withLocalLock(async () => {
+    const db = await readLocalDb();
+    const idx = db.submissions.findIndex(
+      (s) => s.fund_id === fundId && s.id === submissionId && Boolean(s.deleted_at)
+    );
+    if (idx === -1) return null;
+
+    db.submissions[idx] = { ...db.submissions[idx], deleted_at: null };
+    await writeLocalDb(db);
+    return db.submissions[idx];
   });
 }
 
@@ -636,6 +738,7 @@ export async function deleteFund(fund: Fund): Promise<boolean> {
     db.submissions = db.submissions.filter((s) => s.fund_id !== fund.id);
     db.capitalMembers = db.capitalMembers.filter((m) => m.fund_id !== fund.id);
     db.capitalDebtLogs = db.capitalDebtLogs.filter((l) => l.fund_id !== fund.id);
+    db.fundAuditLogs = db.fundAuditLogs.filter((a) => a.fund_id !== fund.id);
 
     await writeLocalDb(db);
 
@@ -813,36 +916,52 @@ export async function listCapitalMembers(
       .from("capital_members")
       .select("*")
       .eq("fund_id", fundId)
+      .is("deleted_at", null)
       .order("created_at", { ascending: true });
     if (error || !data) return [];
-    return data as CapitalMember[];
+    return (data as CapitalMember[]).map((m) => ({
+      ...m,
+      deleted_at: m.deleted_at ?? null,
+    }));
   }
 
   const db = await readLocalDb();
-  return db.capitalMembers.filter((m) => m.fund_id === fundId);
+  return db.capitalMembers
+    .filter((m) => m.fund_id === fundId && !m.deleted_at)
+    .map((m) => ({ ...m, deleted_at: m.deleted_at ?? null }));
 }
 
 export async function getCapitalMemberById(
   fundId: string,
-  memberId: string
+  memberId: string,
+  options?: { includeDeleted?: boolean }
 ): Promise<CapitalMember | null> {
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseAdmin();
-    const { data, error } = await supabase
+    let query = supabase
       .from("capital_members")
       .select("*")
       .eq("fund_id", fundId)
-      .eq("id", memberId)
-      .maybeSingle();
+      .eq("id", memberId);
+    if (!options?.includeDeleted) {
+      query = query.is("deleted_at", null);
+    }
+    const { data, error } = await query.maybeSingle();
     if (error || !data) return null;
-    return data as CapitalMember;
+    return {
+      ...(data as CapitalMember),
+      deleted_at: (data as CapitalMember).deleted_at ?? null,
+    };
   }
 
   const db = await readLocalDb();
-  return (
-    db.capitalMembers.find((m) => m.fund_id === fundId && m.id === memberId) ??
-    null
+  const found = db.capitalMembers.find(
+    (m) =>
+      m.fund_id === fundId &&
+      m.id === memberId &&
+      (options?.includeDeleted ? true : !m.deleted_at)
   );
+  return found ? { ...found, deleted_at: found.deleted_at ?? null } : null;
 }
 
 export async function listCapitalDebtLogs(
@@ -855,21 +974,30 @@ export async function listCapitalDebtLogs(
       .from("capital_debt_logs")
       .select("*")
       .eq("fund_id", fundId)
+      .is("deleted_at", null)
       .order("created_at", { ascending: false })
-      .limit(100);
+      .limit(250);
     if (memberId) {
       query = query.eq("member_id", memberId);
     }
     const { data, error } = await query;
     if (error || !data) return [];
-    return data as CapitalDebtLog[];
+    return (data as CapitalDebtLog[]).map((l) => ({
+      ...l,
+      deleted_at: l.deleted_at ?? null,
+    }));
   }
 
   const db = await readLocalDb();
   return db.capitalDebtLogs
-    .filter((l) => l.fund_id === fundId && (!memberId || l.member_id === memberId))
+    .filter(
+      (l) =>
+        l.fund_id === fundId &&
+        !l.deleted_at &&
+        (!memberId || l.member_id === memberId)
+    )
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
-    .slice(0, 100);
+    .slice(0, 250);
 }
 
 export async function addCapitalMembers(
@@ -896,6 +1024,7 @@ export async function addCapitalMembers(
       fund_id: fundId,
       name: clean,
       total_debt: 0,
+      deleted_at: null,
       created_at: now,
     });
   }
@@ -913,7 +1042,7 @@ export async function addCapitalMembers(
       .insert(toAdd)
       .select();
     if (error) {
-      throw new Error(`Không thể thêm CTV mới: ${error.message}`);
+      throw new Error(`Không thể thêm người mới: ${error.message}`);
     }
     await supabase
       .from("funds")
@@ -964,6 +1093,7 @@ export async function adjustCapitalMemberDebt(
     member_id: memberId,
     delta_amount: actualDelta,
     note: cleanNote,
+    deleted_at: null,
     created_at: new Date().toISOString(),
   };
 
@@ -1017,15 +1147,19 @@ export async function adjustCapitalMemberDebt(
 export async function deleteCapitalMember(
   fundId: string,
   memberId: string
-): Promise<boolean> {
+): Promise<CapitalMember | null> {
+  const now = new Date().toISOString();
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseAdmin();
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("capital_members")
-      .delete()
+      .update({ deleted_at: now })
       .eq("fund_id", fundId)
-      .eq("id", memberId);
-    if (error) return false;
+      .eq("id", memberId)
+      .is("deleted_at", null)
+      .select()
+      .maybeSingle();
+    if (error || !data) return null;
 
     const remaining = await listCapitalMembers(fundId);
     const names = remaining.map((m) => m.name);
@@ -1036,26 +1170,22 @@ export async function deleteCapitalMember(
         target_people: names.length,
       })
       .eq("id", fundId);
-    return true;
+    return data as CapitalMember;
   }
 
   return withLocalLock(async () => {
     const db = await readLocalDb();
     const idx = db.capitalMembers.findIndex(
-      (m) => m.fund_id === fundId && m.id === memberId
+      (m) => m.fund_id === fundId && m.id === memberId && !m.deleted_at
     );
-    if (idx === -1) return false;
-    db.capitalMembers.splice(idx, 1);
-    db.capitalDebtLogs = db.capitalDebtLogs.filter(
-      (l) => !(l.fund_id === fundId && l.member_id === memberId)
-    );
-    db.submissions = db.submissions.map((s) =>
-      s.fund_id === fundId && s.member_id === memberId
-        ? { ...s, member_id: null }
-        : s
-    );
+    if (idx === -1) return null;
+    const updated: CapitalMember = {
+      ...db.capitalMembers[idx],
+      deleted_at: now,
+    };
+    db.capitalMembers[idx] = updated;
     const remainingNames = db.capitalMembers
-      .filter((m) => m.fund_id === fundId)
+      .filter((m) => m.fund_id === fundId && !m.deleted_at)
       .map((m) => m.name);
     const fundIdx = db.funds.findIndex((f) => f.id === fundId);
     if (fundIdx !== -1) {
@@ -1066,8 +1196,256 @@ export async function deleteCapitalMember(
       };
     }
     await writeLocalDb(db);
-    return true;
+    return updated;
   });
+}
+
+export async function restoreCapitalMember(
+  fundId: string,
+  memberId: string
+): Promise<CapitalMember | null> {
+  const target = await getCapitalMemberById(fundId, memberId, {
+    includeDeleted: true,
+  });
+  if (!target) return null;
+  if (!target.deleted_at) return target;
+
+  const activeMembers = await listCapitalMembers(fundId);
+  const conflict = activeMembers.some(
+    (m) => normalizeName(m.name) === normalizeName(target.name)
+  );
+  if (conflict) {
+    throw new Error(`Tên "${target.name}" đã tồn tại trong danh sách.`);
+  }
+
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseAdmin();
+    const { data, error } = await supabase
+      .from("capital_members")
+      .update({ deleted_at: null })
+      .eq("fund_id", fundId)
+      .eq("id", memberId)
+      .select()
+      .maybeSingle();
+    if (error || !data) return null;
+
+    const refreshed = await listCapitalMembers(fundId);
+    const names = refreshed.map((m) => m.name);
+    await supabase
+      .from("funds")
+      .update({
+        expected_members: names,
+        target_people: names.length,
+      })
+      .eq("id", fundId);
+    return data as CapitalMember;
+  }
+
+  return withLocalLock(async () => {
+    const db = await readLocalDb();
+    const idx = db.capitalMembers.findIndex(
+      (m) => m.fund_id === fundId && m.id === memberId
+    );
+    if (idx === -1) return null;
+    const restored: CapitalMember = {
+      ...db.capitalMembers[idx],
+      deleted_at: null,
+    };
+    db.capitalMembers[idx] = restored;
+    const remainingNames = db.capitalMembers
+      .filter((m) => m.fund_id === fundId && !m.deleted_at)
+      .map((m) => m.name);
+    const fundIdx = db.funds.findIndex((f) => f.id === fundId);
+    if (fundIdx !== -1) {
+      db.funds[fundIdx] = {
+        ...db.funds[fundIdx],
+        expected_members: remainingNames,
+        target_people: remainingNames.length,
+      };
+    }
+    await writeLocalDb(db);
+    return restored;
+  });
+}
+
+export async function undoCapitalDebtLog(
+  fundId: string,
+  memberId: string,
+  logId: string
+): Promise<{ member: CapitalMember; undoneLog: CapitalDebtLog } | null> {
+  const existingMember = await getCapitalMemberById(fundId, memberId);
+  if (!existingMember) return null;
+
+  const now = new Date().toISOString();
+
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseAdmin();
+    const { data: logRow, error: logFetchErr } = await supabase
+      .from("capital_debt_logs")
+      .select("*")
+      .eq("id", logId)
+      .eq("fund_id", fundId)
+      .eq("member_id", memberId)
+      .is("deleted_at", null)
+      .maybeSingle();
+
+    if (logFetchErr || !logRow) return null;
+    const targetLog = logRow as CapitalDebtLog;
+    const nextDebt = Math.max(0, existingMember.total_debt - targetLog.delta_amount);
+
+    const { data: updatedMember, error: updErr } = await supabase
+      .from("capital_members")
+      .update({ total_debt: nextDebt })
+      .eq("id", memberId)
+      .eq("fund_id", fundId)
+      .select()
+      .maybeSingle();
+
+    if (updErr || !updatedMember) {
+      throw new Error(`Không thể hoàn tác số nợ: ${updErr?.message}`);
+    }
+
+    await supabase
+      .from("capital_debt_logs")
+      .update({ deleted_at: now })
+      .eq("id", logId)
+      .eq("fund_id", fundId);
+
+    return {
+      member: updatedMember as CapitalMember,
+      undoneLog: { ...targetLog, deleted_at: now },
+    };
+  }
+
+  return withLocalLock(async () => {
+    const db = await readLocalDb();
+    const logIdx = db.capitalDebtLogs.findIndex(
+      (l) =>
+        l.id === logId &&
+        l.fund_id === fundId &&
+        l.member_id === memberId &&
+        !l.deleted_at
+    );
+    const memberIdx = db.capitalMembers.findIndex(
+      (m) => m.fund_id === fundId && m.id === memberId && !m.deleted_at
+    );
+    if (logIdx === -1 || memberIdx === -1) return null;
+
+    const targetLog = db.capitalDebtLogs[logIdx];
+    const nextDebt = Math.max(
+      0,
+      db.capitalMembers[memberIdx].total_debt - targetLog.delta_amount
+    );
+    const updatedMember: CapitalMember = {
+      ...db.capitalMembers[memberIdx],
+      total_debt: nextDebt,
+    };
+    const undoneLog: CapitalDebtLog = { ...targetLog, deleted_at: now };
+
+    db.capitalMembers[memberIdx] = updatedMember;
+    db.capitalDebtLogs[logIdx] = undoneLog;
+    await writeLocalDb(db);
+    return { member: updatedMember, undoneLog };
+  });
+}
+
+export async function updateFundQuickAmountSlots(
+  fundId: string,
+  slots: number[]
+): Promise<number[]> {
+  const seen = new Set<number>();
+  const cleaned: number[] = [];
+  for (const raw of slots) {
+    const val = Math.round(Number(raw));
+    if (!Number.isFinite(val) || val < 1000 || val > 1_000_000_000) continue;
+    if (seen.has(val)) continue;
+    seen.add(val);
+    cleaned.push(val);
+    if (cleaned.length >= 5) break;
+  }
+
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseAdmin();
+    const { error } = await supabase
+      .from("funds")
+      .update({ quick_amount_slots: cleaned })
+      .eq("id", fundId);
+    if (error) {
+      throw new Error(`Không thể lưu mốc tiền nhanh: ${error.message}`);
+    }
+    return cleaned;
+  }
+
+  return withLocalLock(async () => {
+    const db = await readLocalDb();
+    const idx = db.funds.findIndex((f) => f.id === fundId);
+    if (idx !== -1) {
+      db.funds[idx] = { ...db.funds[idx], quick_amount_slots: cleaned };
+      await writeLocalDb(db);
+    }
+    return cleaned;
+  });
+}
+
+export async function appendFundAuditLog(input: {
+  fund_id: string;
+  action: AuditLogAction;
+  target_name?: string | null;
+  amount?: number | null;
+  detail?: string | null;
+}): Promise<FundAuditLog> {
+  const record: FundAuditLog = {
+    id: crypto.randomUUID(),
+    fund_id: input.fund_id,
+    action: input.action,
+    target_name: input.target_name ?? null,
+    amount: input.amount ?? null,
+    detail: input.detail?.trim() ? input.detail.trim().slice(0, 200) : null,
+    created_at: new Date().toISOString(),
+  };
+
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseAdmin();
+    const { data, error } = await supabase
+      .from("fund_audit_logs")
+      .insert(record)
+      .select()
+      .maybeSingle();
+    if (error) {
+      console.error("[storage.appendFundAuditLog] error:", error);
+      return record;
+    }
+    return (data as FundAuditLog | null) ?? record;
+  }
+
+  return withLocalLock(async () => {
+    const db = await readLocalDb();
+    db.fundAuditLogs.push(record);
+    await writeLocalDb(db);
+    return record;
+  });
+}
+
+export async function listFundAuditLogs(
+  fundId: string
+): Promise<FundAuditLog[]> {
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseAdmin();
+    const { data, error } = await supabase
+      .from("fund_audit_logs")
+      .select("*")
+      .eq("fund_id", fundId)
+      .order("created_at", { ascending: false })
+      .limit(150);
+    if (error || !data) return [];
+    return data as FundAuditLog[];
+  }
+
+  const db = await readLocalDb();
+  return db.fundAuditLogs
+    .filter((a) => a.fund_id === fundId)
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .slice(0, 150);
 }
 
 export function computeCapitalMemberSummaries(

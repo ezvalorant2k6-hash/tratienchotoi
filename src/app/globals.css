@@ -8,9 +8,13 @@
   color-scheme: dark;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
 body {
-  background-color: #070d19;
-  color: #f1f5f9;
+  background-color: #060b16;
+  color: #f8fafc;
 }
 
 .tabular-nums {

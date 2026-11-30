@@ -1,11 +1,35 @@
 export type AiStatus = "pending" | "verified" | "needs_review" | "manual_verified";
 export type FundMode = "fixed" | "capital";
 
+export type AuditLogAction =
+  | "add_member"
+  | "delete_member"
+  | "restore_member"
+  | "adjust_debt"
+  | "undo_debt"
+  | "approve_submission"
+  | "edit_submission"
+  | "delete_submission"
+  | "restore_submission"
+  | "undo_submission"
+  | "update_slots";
+
+export interface FundAuditLog {
+  id: string;
+  fund_id: string;
+  action: AuditLogAction;
+  target_name: string | null;
+  amount: number | null;
+  detail: string | null;
+  created_at: string;
+}
+
 export interface CapitalMember {
   id: string;
   fund_id: string;
   name: string;
   total_debt: number;
+  deleted_at?: string | null;
   created_at: string;
 }
 
@@ -15,6 +39,7 @@ export interface CapitalDebtLog {
   member_id: string;
   delta_amount: number;
   note: string | null;
+  deleted_at?: string | null;
   created_at: string;
 }
 
@@ -62,6 +87,7 @@ export interface Fund {
   qr_account_number: string | null;
   qr_bank_name: string | null;
   expected_members: string[];
+  quick_amount_slots: number[];
   created_at: string;
 }
 
@@ -79,6 +105,7 @@ export interface Submission {
   ai_extracted_amount: number | null;
   ai_extracted_recipient: string | null;
   submitted_after_seconds: number;
+  deleted_at?: string | null;
   created_at: string;
 }
 

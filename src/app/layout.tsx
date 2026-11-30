@@ -23,18 +23,19 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="vi" className={`${inter.variable} dark`}>
-      <body className="min-h-screen bg-[#070D19] text-slate-100 antialiased selection:bg-sky-500 selection:text-slate-950 font-sans">
+      <body className="min-h-dvh bg-[#060B16] text-slate-100 antialiased selection:bg-sky-500 selection:text-slate-950 font-sans">
         {children}
         <Toaster
           theme="dark"
           position="bottom-right"
+          duration={5000}
           richColors
           closeButton
           toastOptions={{
             style: {
               background: "#0F172A",
-              border: "1px solid #1E2D4A",
-              color: "#F1F5F9",
+              border: "1px solid #334155",
+              color: "#F8FAFC",
             },
           }}
         />

@@ -218,8 +218,8 @@ export function CapitalPayerFlow({
 
   return (
     <section
-      aria-label="Thanh toán công nợ CTV"
-      className="rounded-2xl border border-[#1E2D4A] bg-[#0F172A]/95 p-5 shadow-lg shadow-black/25"
+      aria-label="Thanh toán công nợ"
+      className="rounded-2xl border border-slate-700/60 bg-[#0F172A]/95 p-5 shadow-xl shadow-black/30"
     >
       <nav aria-label="Các bước thanh toán" className="mb-5">
         <ol className="flex items-center gap-2 text-xs text-slate-400">
@@ -284,7 +284,7 @@ export function CapitalPayerFlow({
 
             {indebtedMembers.length === 0 ? (
               <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-6 text-center text-sm text-emerald-200">
-                Hiện không có CTV nào còn dư nợ cần thanh toán.
+                Hiện không có ai còn dư nợ cần thanh toán.
               </div>
             ) : (
               <>
@@ -296,7 +296,7 @@ export function CapitalPayerFlow({
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Tìm nhanh tên của bạn..."
-                    className="block w-full rounded-xl border border-[#1E2D4A] bg-[#0B1221] py-2.5 pr-3.5 pl-10 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
+                    className="block min-h-[44px] w-full rounded-xl border border-slate-700/70 bg-[#091020] py-2.5 pr-3.5 pl-10 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
                   />
                 </div>
 
@@ -311,7 +311,7 @@ export function CapitalPayerFlow({
                         key={member.id}
                         type="button"
                         onClick={() => handleSelectMember(member)}
-                        className="flex items-center justify-between rounded-xl border border-[#1E2D4A] bg-[#0B1221] px-3.5 py-3 text-left text-sm font-medium text-slate-100 transition hover:border-sky-400/50 hover:bg-[#13203A] active:scale-[0.99] cursor-pointer"
+                        className="flex min-h-[48px] items-center justify-between rounded-xl border border-slate-700/70 bg-[#091020] px-3.5 py-3 text-left text-sm font-medium text-slate-100 transition hover:border-sky-400/60 hover:bg-[#131D33] active:scale-[0.99] cursor-pointer"
                       >
                         <span className="truncate">{member.name}</span>
                         <span className="ml-2 shrink-0 text-[11px] font-medium text-sky-400">
@@ -340,7 +340,7 @@ export function CapitalPayerFlow({
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <div className="text-xs text-slate-400">Cộng tác viên</div>
+                <div className="text-xs text-slate-400">Người thanh toán</div>
                 <div className="text-base font-semibold text-slate-100">
                   {selectedMember.name}
                 </div>

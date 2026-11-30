@@ -47,7 +47,7 @@ export async function POST(
     if (fund.mode === "capital") {
       if (!memberIdRaw) {
         return NextResponse.json(
-          { error: "Vui lòng chọn đúng tên cộng tác viên của bạn." },
+          { error: "Vui lòng chọn đúng tên của bạn trong danh sách." },
           { status: 400 }
         );
       }
@@ -55,7 +55,7 @@ export async function POST(
       const member = await getCapitalMemberById(fund.id, memberIdRaw);
       if (!member) {
         return NextResponse.json(
-          { error: "Không tìm thấy cộng tác viên trong danh sách." },
+          { error: "Không tìm thấy tên này trong danh sách." },
           { status: 400 }
         );
       }

@@ -334,7 +334,7 @@ export function CreateFundForm() {
               </h2>
               <p className="mt-1 text-xs text-slate-400 tabular-nums">
                 {created.fund.mode === "capital"
-                  ? `Thu hồi vốn CTV · ${created.fund.target_people} CTV`
+                  ? `Thu hồi vốn · ${created.fund.target_people} người`
                   : `${formatVND(created.fund.amount_per_person)} / người · ${
                       created.fund.target_people
                     } người (tổng ${formatVND(
@@ -482,18 +482,18 @@ export function CreateFundForm() {
                           {item.title}
                         </span>
                         <span
-                          className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium ${
+                          className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
                             item.mode === "capital"
-                              ? "bg-emerald-500/15 text-emerald-300"
-                              : "bg-sky-500/15 text-sky-300"
+                              ? "border border-emerald-400/25 bg-emerald-500/15 text-emerald-300"
+                              : "border border-sky-400/25 bg-sky-500/15 text-sky-300"
                           }`}
                         >
-                          {item.mode === "capital" ? "Vốn CTV" : "Cố định"}
+                          {item.mode === "capital" ? "Thu hồi vốn" : "Cố định"}
                         </span>
                       </div>
                       <div className="text-[11px] text-slate-400 tabular-nums">
                         {item.mode === "capital"
-                          ? `${item.targetPeople} CTV`
+                          ? `${item.targetPeople} người`
                           : `${formatVND(item.amountPerPerson)} × ${
                               item.targetPeople
                             } người`}
@@ -566,18 +566,20 @@ export function CreateFundForm() {
       <form
         onSubmit={handleSubmit}
         noValidate
-        className="rounded-2xl border border-[#1E2D4A] bg-[#0F172A]/95 p-6 shadow-lg shadow-black/25 space-y-5"
+        className="rounded-2xl border border-slate-700/60 bg-[#0F172A]/95 p-5 shadow-xl shadow-black/30 space-y-5 sm:p-6"
       >
-        <div className="border-b border-[#1E2D4A] pb-3.5">
-          <h2 className="text-base font-semibold text-slate-100">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3.5">
+          <h2 className="text-base font-semibold text-slate-50">
             Tạo link thu tiền mới
           </h2>
+          <span className="text-[11px] text-slate-400">
+            {mode === "capital"
+              ? "Cộng nợ nhiều đợt · Trả linh hoạt"
+              : "Chia đều cố định mỗi người"}
+          </span>
         </div>
 
         <div className="space-y-2">
-          <span className="block text-xs font-medium text-slate-400">
-            Chọn chế độ thu
-          </span>
           <Tabs
             value={mode}
             onValueChange={(val) => {
@@ -585,14 +587,14 @@ export function CreateFundForm() {
               setError(null);
             }}
           >
-            <TabsList>
-              <TabsTrigger value="fixed">
-                <Users className="h-3.5 w-3.5" />
+            <TabsList className="bg-[#091020] border-slate-800">
+              <TabsTrigger value="fixed" className="min-h-[42px]">
+                <Users className="h-4 w-4" />
                 <span>Thu quỹ cố định</span>
               </TabsTrigger>
-              <TabsTrigger value="capital">
-                <Wallet className="h-3.5 w-3.5" />
-                <span>Thu hồi vốn CTV</span>
+              <TabsTrigger value="capital" className="min-h-[42px]">
+                <Wallet className="h-4 w-4" />
+                <span>Thu hồi vốn</span>
               </TabsTrigger>
             </TabsList>
           </Tabs>
@@ -630,7 +632,7 @@ export function CreateFundForm() {
             }}
             placeholder={
               mode === "capital"
-                ? "VD: Thu hồi vốn CTV Tháng 11"
+                ? "VD: Thu hồi vốn Tháng 11 / Công nợ lô hàng"
                 : "VD: Quỹ lớp tháng 11 / Tiền lẩu tối thứ 6"
             }
             className="mt-1.5 block w-full rounded-xl border border-[#1E2D4A] bg-[#0B1221] px-3.5 py-2.5 text-base text-slate-100 placeholder:text-slate-500 transition focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
@@ -785,7 +787,9 @@ export function CreateFundForm() {
             >
               <Users className="h-4 w-4 text-sky-400" />
               <span>
-                {mode === "capital" ? "Danh sách CTV ban đầu" : "Danh sách thành viên"}
+                {mode === "capital"
+                  ? "Danh sách người cần thu"
+                  : "Danh sách thành viên"}
                 {parsedMembersCount > 0 ? ` (${parsedMembersCount} người)` : ""}
               </span>
             </label>
@@ -818,7 +822,7 @@ export function CreateFundForm() {
             onChange={(e) => setExpectedMembersRaw(e.target.value)}
             placeholder={
               mode === "capital"
-                ? "Nhập tên CTV (mỗi dòng 1 người) hoặc quét ảnh ở trên. Số tiền nợ sẽ cộng ở trang quản trị sau khi tạo."
+                ? "Nhập tên từng người (mỗi dòng 1 người) hoặc quét ảnh ở trên. Số tiền nợ sẽ cộng ở trang quản trị sau khi tạo."
                 : "Nhập mỗi người 1 dòng hoặc dùng AI lọc ảnh ở trên:\nNguyễn Văn An\nTrần Thị Bình"
             }
             className="block w-full rounded-xl border border-[#1E2D4A] bg-[#070D19] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
@@ -860,7 +864,7 @@ export function CreateFundForm() {
               <Sparkles className="h-4 w-4" />
               <span>
                 {mode === "capital"
-                  ? "Tạo link thu hồi vốn CTV"
+                  ? "Tạo link thu hồi vốn"
                   : "Tạo link thu tiền ngay"}
               </span>
             </>

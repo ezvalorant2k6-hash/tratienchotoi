@@ -4,6 +4,7 @@ import {
   getFundBySlug,
   listCapitalDebtLogs,
   listCapitalMembers,
+  listFundAuditLogs,
   listSubmissionsByFundId,
   purgeExpiredProofsForFund,
   toPublicFund,
@@ -40,10 +41,11 @@ export async function GET(
 
     await purgeExpiredProofsForFund(fund);
 
-    const [submissions, rawMembers, debtLogs] = await Promise.all([
+    const [submissions, rawMembers, debtLogs, auditLogs] = await Promise.all([
       listSubmissionsByFundId(fund.id),
       fund.mode === "capital" ? listCapitalMembers(fund.id) : Promise.resolve([]),
       fund.mode === "capital" ? listCapitalDebtLogs(fund.id) : Promise.resolve([]),
+      listFundAuditLogs(fund.id),
     ]);
     const sorted = sortByVietnameseLastName(submissions, (s) => s.payer_name);
 
@@ -65,6 +67,7 @@ export async function GET(
     return NextResponse.json({
       fund: toPublicFund(fund),
       submissions: adminSubmissions,
+      auditLogs,
       ...(capitalMembers !== undefined ? { capitalMembers, debtLogs } : {}),
     });
   } catch (error) {

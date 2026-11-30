@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
+  appendFundAuditLog,
   deleteSubmission,
   getFundBySlug,
+  getSubmissionById,
+  listFundAuditLogs,
   toPublicSubmission,
   updateSubmission,
   verifyAdminToken,
@@ -43,11 +46,20 @@ export async function PATCH(
       );
     }
 
+    const existing = await getSubmissionById(fund.id, id);
+    if (!existing) {
+      return NextResponse.json(
+        { error: "Không tìm thấy lượt nộp này." },
+        { status: 404 }
+      );
+    }
+
     const body = (await req.json()) as {
       ai_status?: AiStatus;
       amount_paid?: number;
       payer_name?: string;
       ai_note?: string | null;
+      is_undo?: boolean;
     };
 
     const patch: {
@@ -104,6 +116,37 @@ export async function PATCH(
       );
     }
 
+    if (body.is_undo) {
+      await appendFundAuditLog({
+        fund_id: fund.id,
+        action: "undo_submission",
+        target_name: updated.payer_name,
+        amount: updated.amount_paid,
+        detail: "Hoàn tác chỉnh sửa / duyệt bill",
+      });
+    } else if (
+      patch.amount_paid !== undefined &&
+      patch.amount_paid !== existing.amount_paid
+    ) {
+      await appendFundAuditLog({
+        fund_id: fund.id,
+        action: "edit_submission",
+        target_name: updated.payer_name,
+        amount: updated.amount_paid,
+        detail: `Sửa số tiền từ ${existing.amount_paid.toLocaleString("vi-VN")}đ sang ${updated.amount_paid.toLocaleString("vi-VN")}đ`,
+      });
+    } else if (patch.ai_status === "manual_verified") {
+      await appendFundAuditLog({
+        fund_id: fund.id,
+        action: "approve_submission",
+        target_name: updated.payer_name,
+        amount: updated.amount_paid,
+        detail: "Duyệt thủ công ảnh bill",
+      });
+    }
+
+    const auditLogs = await listFundAuditLogs(fund.id);
+
     return NextResponse.json({
       submission: {
         ...toPublicSubmission(updated),
@@ -114,6 +157,12 @@ export async function PATCH(
           : null,
         proof_expired: !updated.proof_image_path,
       },
+      previousSnapshot: {
+        amount_paid: existing.amount_paid,
+        ai_status: existing.ai_status,
+        ai_note: existing.ai_note,
+      },
+      auditLogs,
     });
   } catch (error) {
     console.error("[PATCH /api/funds/[slug]/submissions/[id]] error:", error);
@@ -147,15 +196,30 @@ export async function DELETE(
       );
     }
 
-    const ok = await deleteSubmission(fund.id, id);
-    if (!ok) {
+    const removed = await deleteSubmission(fund.id, id);
+    if (!removed) {
       return NextResponse.json(
         { error: "Không tìm thấy lượt nộp để xóa." },
         { status: 404 }
       );
     }
 
-    return NextResponse.json({ deleted: true });
+    await appendFundAuditLog({
+      fund_id: fund.id,
+      action: "delete_submission",
+      target_name: removed.payer_name,
+      amount: removed.amount_paid,
+      detail: "Xóa lượt nộp bill",
+    });
+
+    const auditLogs = await listFundAuditLogs(fund.id);
+
+    return NextResponse.json({
+      deleted: true,
+      id: removed.id,
+      payerName: removed.payer_name,
+      auditLogs,
+    });
   } catch (error) {
     console.error("[DELETE /api/funds/[slug]/submissions/[id]] error:", error);
     return NextResponse.json(
