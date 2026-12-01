@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, type MutableRefObject, useEffect, useMemo, useState } from "react";
 import {
   Calendar,
   Check,
@@ -50,6 +50,12 @@ interface AdminCapitalPanelProps {
   members: CapitalMemberSummary[];
   debtLogs: CapitalDebtLog[];
   quickAmountSlots: number[];
+  hideSheetHeaderControls?: boolean;
+  sheetActionsRef?: MutableRefObject<{
+    syncNow: () => void;
+    openConfig: () => void;
+  } | null>;
+  onSheetSyncingChange?: (syncing: boolean) => void;
   onUpdated: (payload: {
     members: CapitalMemberSummary[];
     debtLogs: CapitalDebtLog[];
@@ -69,6 +75,9 @@ export function AdminCapitalPanel({
   members,
   debtLogs,
   quickAmountSlots,
+  hideSheetHeaderControls = false,
+  sheetActionsRef,
+  onSheetSyncingChange,
   onUpdated,
   onFundUpdated,
   onSlotsUpdated,
@@ -125,6 +134,10 @@ export function AdminCapitalPanel({
   const [bulkDebtMemberId, setBulkDebtMemberId] = useState<string | null>(null);
   const [selectedDebtLogIds, setSelectedDebtLogIds] = useState<string[]>([]);
   const [bulkUndoingDebt, setBulkUndoingDebt] = useState(false);
+
+  useEffect(() => {
+    onSheetSyncingChange?.(syncingSheet);
+  }, [syncingSheet, onSheetSyncingChange]);
 
   const logsByMemberId = useMemo(() => {
     const map = new Map<string, CapitalDebtLog[]>();
@@ -268,6 +281,20 @@ export function AdminCapitalPanel({
       setSyncingSheet(false);
     }
   };
+
+  useEffect(() => {
+    if (!sheetActionsRef) return;
+    sheetActionsRef.current = {
+      syncNow: () => {
+        void handleSyncSheet();
+      },
+      openConfig: () => {
+        setDraftSheetUrl(fund.sheet_url ?? "");
+        setDraftSheetConfig(fund.sheet_config ?? null);
+        setSheetModalOpen(true);
+      },
+    };
+  });
 
   const saveQuickSlots = async (nextSlots: number[]) => {
     if (savingSlots) return;
@@ -900,52 +927,53 @@ export function AdminCapitalPanel({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {fund.sheet_url ? (
-            <>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={syncingSheet}
-                onClick={() => void handleSyncSheet()}
-                className="min-h-[38px] border-emerald-500/35 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
-              >
-                <RefreshCw
-                  className={`h-3.5 w-3.5 ${syncingSheet ? "animate-spin" : ""}`}
-                />
-                <span>Đồng bộ Sheet</span>
-              </Button>
+          {!hideSheetHeaderControls &&
+            (fund.sheet_url ? (
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={syncingSheet}
+                  onClick={() => void handleSyncSheet()}
+                  className="min-h-[38px] border-emerald-500/35 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${syncingSheet ? "animate-spin" : ""}`}
+                  />
+                  <span>Đồng bộ Sheet</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setDraftSheetUrl(fund.sheet_url ?? "");
+                    setDraftSheetConfig(fund.sheet_config ?? null);
+                    setSheetModalOpen(true);
+                  }}
+                  className="min-h-[38px]"
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-400" />
+                  <span>Cấu hình Sheet</span>
+                </Button>
+              </>
+            ) : (
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={() => {
-                  setDraftSheetUrl(fund.sheet_url ?? "");
-                  setDraftSheetConfig(fund.sheet_config ?? null);
+                  setDraftSheetUrl("");
+                  setDraftSheetConfig(null);
                   setSheetModalOpen(true);
                 }}
-                className="min-h-[38px]"
+                className="min-h-[38px] border-emerald-500/35 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
               >
-                <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-400" />
-                <span>Cấu hình Sheet</span>
+                <FileSpreadsheet className="h-3.5 w-3.5" />
+                <span>Kết nối Google Sheet</span>
               </Button>
-            </>
-          ) : (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setDraftSheetUrl("");
-                setDraftSheetConfig(null);
-                setSheetModalOpen(true);
-              }}
-              className="min-h-[38px] border-emerald-500/35 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
-            >
-              <FileSpreadsheet className="h-3.5 w-3.5" />
-              <span>Kết nối Google Sheet</span>
-            </Button>
-          )}
+            ))}
 
           {members.length > 0 && (
             <Button
@@ -981,7 +1009,7 @@ export function AdminCapitalPanel({
         </div>
       </div>
 
-      {fund.sheet_url && fund.sheet_last_synced_at && (
+      {!hideSheetHeaderControls && fund.sheet_url && fund.sheet_last_synced_at && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-emerald-500/5 px-4 py-2 text-[11px] text-slate-400">
           <span className="inline-flex items-center gap-1.5 text-emerald-300">
             <FileSpreadsheet className="h-3.5 w-3.5" />

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -11,12 +11,14 @@ import {
   Copy,
   ExternalLink,
   Eye,
+  FileSpreadsheet,
   History,
   ImagePlus,
   Info,
   Loader2,
   Lock,
   Pencil,
+  ReceiptText,
   RefreshCw,
   Settings,
   Trash2,
@@ -90,6 +92,14 @@ export function AdminFundClient({
   );
   const [savingSettings, setSavingSettings] = useState(false);
   const isCapitalMode = fund.mode === "capital";
+  const [activeTab, setActiveTab] = useState<"capital" | "submissions">(
+    "capital"
+  );
+  const sheetActionsRef = useRef<{
+    syncNow: () => void;
+    openConfig: () => void;
+  } | null>(null);
+  const [sheetSyncing, setSheetSyncing] = useState(false);
   const [copiedKey, setCopiedKey] = useState<
     "public" | "admin" | "unpaid" | null
   >(null);
@@ -524,7 +534,7 @@ export function AdminFundClient({
   return (
     <div className="min-h-dvh bg-[#060B16] bg-dot-pattern">
       <header className="border-b border-slate-800/80 bg-[#091020]/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
             <Link
               href="/"
@@ -546,16 +556,6 @@ export function AdminFundClient({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setAdminsOpen(true)}
-              title="Quản trị viên"
-              aria-label="Quản trị viên"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-700/80 bg-[#0F172A] px-3 py-2 text-xs font-medium text-slate-200 transition-colors duration-200 hover:border-emerald-400/40 hover:bg-[#131D33] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 cursor-pointer"
-            >
-              <UsersRound className="h-3.5 w-3.5 text-emerald-400" />
-              <span className="hidden sm:inline">Quản trị viên</span>
-            </button>
             <button
               type="button"
               onClick={() => setAuditLogOpen(true)}
@@ -594,15 +594,20 @@ export function AdminFundClient({
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8 space-y-6">
-        {/* Top Summary + Share Links */}
-        <section className="rounded-2xl border border-slate-700/60 bg-[#0F172A]/95 p-5 shadow-xl shadow-black/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] space-y-4">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-xl font-semibold tracking-tight text-slate-50">
+      <main className="mx-auto max-w-[1440px] px-4 py-5 sm:px-6 lg:py-6">
+        <div className="grid gap-6 lg:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[340px_minmax(0,1fr)] lg:items-start">
+          {/* Cột trái Sticky: Tổng quan, KPI, Link & Google Sheet */}
+          <aside className="space-y-4 lg:sticky lg:top-6">
+            <section className="space-y-4 rounded-2xl border border-slate-700/60 bg-[#0F172A]/95 p-4 sm:p-5 shadow-xl shadow-black/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+              <div className="space-y-1.5">
+                <h1 className="text-lg font-semibold tracking-tight text-slate-50">
                   {fund.title}
                 </h1>
+                <p className="text-xs text-slate-400 tabular-nums">
+                  {isCapitalMode
+                    ? `Chế độ Thu hồi vốn · ${capitalMembers.length} người`
+                    : `Mức thu: ${formatVND(fund.amount_per_person)} / người · Mục tiêu ${fund.target_people} người (${formatVND(targetTotal)})`}
+                </p>
                 {createdAtLabel && (
                   <span className="inline-flex items-center gap-1 rounded-full border border-slate-800 bg-[#091020] px-2.5 py-0.5 text-[11px] text-slate-400 tabular-nums">
                     <Calendar className="h-3 w-3 text-sky-400" />
@@ -610,182 +615,341 @@ export function AdminFundClient({
                   </span>
                 )}
               </div>
-              <p className="text-xs text-slate-400 tabular-nums">
-                {isCapitalMode
-                  ? `Chế độ Thu hồi vốn · ${capitalMembers.length} người`
-                  : `Mức thu: ${formatVND(fund.amount_per_person)} / người · Mục tiêu ${fund.target_people} người (${formatVND(targetTotal)})`}
-              </p>
-            </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => copyText("public", publicUrl)}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 px-3.5 py-2 text-xs font-medium text-white shadow-xs transition hover:from-blue-500 hover:to-sky-400 active:scale-[0.98] cursor-pointer"
-              >
-                {copiedKey === "public" ? (
+              {isCapitalMode ? (
+                <div className="space-y-2.5">
+                  <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 p-3.5">
+                    <div className="text-[11px] font-medium text-amber-300">
+                      Còn phải thu
+                    </div>
+                    <div className="mt-1 text-2xl font-bold tracking-tight text-slate-50 tabular-nums">
+                      <NumberTicker
+                        value={capitalTotals.totalRemaining}
+                        formatValue={formatVND}
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="rounded-xl border border-slate-800 bg-[#091020] p-3">
+                      <div className="text-[11px] text-slate-400">
+                        Đã thu hồi
+                      </div>
+                      <div className="mt-1 text-base font-bold tracking-tight text-emerald-300 tabular-nums">
+                        <NumberTicker
+                          value={capitalTotals.totalPaid}
+                          formatValue={formatVND}
+                        />
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-slate-800 bg-[#091020] p-3">
+                      <div className="text-[11px] text-slate-400">
+                        Tổng vốn giao
+                      </div>
+                      <div className="mt-1 text-base font-bold tracking-tight text-slate-100 tabular-nums">
+                        <NumberTicker
+                          value={capitalTotals.totalDebt}
+                          formatValue={formatVND}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  <div className="rounded-xl border border-sky-400/30 bg-sky-500/10 p-3.5">
+                    <div className="text-[11px] font-medium text-sky-300">
+                      Đã thu được
+                    </div>
+                    <div className="mt-1 text-2xl font-bold tracking-tight text-slate-50 tabular-nums">
+                      <NumberTicker
+                        value={totalCollected}
+                        formatValue={formatVND}
+                      />
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-sky-300/80 tabular-nums">
+                      {progressPercent}% mục tiêu ({formatVND(targetTotal)})
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="rounded-xl border border-slate-800 bg-[#091020] p-3">
+                      <div className="text-[11px] text-slate-400">Đã nộp</div>
+                      <div className="mt-1 text-base font-bold tracking-tight text-slate-100 tabular-nums">
+                        {sortedSubmissions.length} / {fund.target_people}
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-slate-800 bg-[#091020] p-3">
+                      <div className="text-[11px] text-slate-400">
+                        Cần kiểm tra
+                      </div>
+                      <div
+                        className={`mt-1 text-base font-bold tracking-tight tabular-nums ${
+                          needsReviewCount > 0
+                            ? "text-amber-300"
+                            : "text-emerald-300"
+                        }`}
+                      >
+                        {needsReviewCount} lượt
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  onClick={() => copyText("public", publicUrl)}
+                  className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 px-3.5 py-2 text-xs font-medium text-white shadow-xs transition-colors duration-200 hover:from-blue-500 hover:to-sky-400 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 cursor-pointer"
+                >
+                  {copiedKey === "public" ? (
+                    <>
+                      <Check className="h-3.5 w-3.5" />
+                      <span>Đã copy link nhóm</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" />
+                      <span>Copy link gửi nhóm</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => copyText("admin", adminUrl)}
+                  className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-slate-800 bg-[#091020] px-3.5 py-2 text-xs font-medium text-slate-200 transition-colors duration-200 hover:border-slate-600 hover:bg-[#131D33] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 cursor-pointer"
+                >
+                  {copiedKey === "admin" ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-emerald-400" />
+                      <span>Đã copy link quản trị</span>
+                    </>
+                  ) : (
+                    <>
+                      <Lock className="h-3.5 w-3.5 text-slate-400" />
+                      <span>Copy link quản trị</span>
+                    </>
+                  )}
+                </button>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAdminsOpen(true)}
+                    className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-slate-800 bg-[#091020] px-3 py-2 text-xs font-medium text-slate-200 transition-colors duration-200 hover:border-emerald-400/40 hover:bg-[#131D33] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 cursor-pointer"
+                  >
+                    <UsersRound className="h-3.5 w-3.5 text-emerald-400" />
+                    <span>Quản trị viên</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openSettingsModal}
+                    className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-slate-800 bg-[#091020] px-3 py-2 text-xs font-medium text-slate-200 transition-colors duration-200 hover:border-slate-600 hover:bg-[#131D33] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 cursor-pointer"
+                  >
+                    <Settings className="h-3.5 w-3.5 text-sky-400" />
+                    <span>Cài đặt</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-2 rounded-xl border border-slate-800 bg-[#091020] px-3 py-2 text-[11px] leading-relaxed text-slate-400">
+                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-400" />
+                <span>
+                  {isProofExpired(fund.created_at) ? (
+                    <>
+                      Ảnh bill đã tự xóa sau {PROOF_RETENTION_DAYS} ngày (tên
+                      &amp; số tiền vẫn giữ nguyên).
+                    </>
+                  ) : (
+                    <>
+                      Ảnh bill tự xóa sau {PROOF_RETENTION_DAYS} ngày ·{" "}
+                      <span className="font-medium text-slate-200">
+                        {formatProofRetentionRemaining(fund.created_at)}
+                      </span>
+                    </>
+                  )}
+                </span>
+              </div>
+
+              <div className="border-t border-slate-800/80 pt-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDeleteFundError(null);
+                    setDeleteFundOpen(true);
+                  }}
+                  className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-xs font-medium text-rose-300 transition-colors duration-200 hover:bg-rose-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/70 cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>Xóa đợt thu</span>
+                </button>
+              </div>
+            </section>
+
+            {isCapitalMode && (
+              <section className="space-y-3 rounded-2xl border border-slate-700/60 bg-[#0F172A]/95 p-4 shadow-xl shadow-black/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-slate-100">
+                    <FileSpreadsheet className="h-4 w-4 text-emerald-400" />
+                    <span>Google Sheet</span>
+                  </div>
+                  {fund.sheet_url && (
+                    <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
+                      Tự động 6h
+                    </span>
+                  )}
+                </div>
+
+                {fund.sheet_url ? (
                   <>
-                    <Check className="h-3.5 w-3.5" />
-                    <span>Đã copy link nhóm</span>
+                    {fund.sheet_last_synced_at && (
+                      <p className="text-[11px] text-slate-400 tabular-nums">
+                        Đồng bộ gần nhất:{" "}
+                        <span className="text-slate-200">
+                          {formatDateTimeVN(fund.sheet_last_synced_at)}
+                        </span>
+                      </p>
+                    )}
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        disabled={sheetSyncing}
+                        onClick={() => sheetActionsRef.current?.syncNow()}
+                        className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-300 transition-colors duration-200 hover:bg-emerald-500/20 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 cursor-pointer"
+                      >
+                        <RefreshCw
+                          className={`h-3.5 w-3.5 ${sheetSyncing ? "animate-spin" : ""}`}
+                        />
+                        <span>Đồng bộ</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => sheetActionsRef.current?.openConfig()}
+                        className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-slate-700/80 bg-[#091020] px-3 py-2 text-xs font-medium text-slate-200 transition-colors duration-200 hover:border-slate-600 hover:bg-[#131D33] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 cursor-pointer"
+                      >
+                        <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-400" />
+                        <span>Cấu hình</span>
+                      </button>
+                    </div>
                   </>
                 ) : (
-                  <>
-                    <Copy className="h-3.5 w-3.5" />
-                    <span>Copy link gửi nhóm</span>
-                  </>
+                  <button
+                    type="button"
+                    onClick={() => sheetActionsRef.current?.openConfig()}
+                    className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-300 transition-colors duration-200 hover:bg-emerald-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 cursor-pointer"
+                  >
+                    <FileSpreadsheet className="h-3.5 w-3.5" />
+                    <span>Kết nối Google Sheet</span>
+                  </button>
                 )}
-              </button>
-              <button
-                type="button"
-                onClick={() => copyText("admin", adminUrl)}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-800 bg-[#091020] px-3.5 py-2 text-xs font-medium text-slate-200 hover:border-slate-600 hover:bg-[#131D33] cursor-pointer"
-              >
-                {copiedKey === "admin" ? (
-                  <>
-                    <Check className="h-3.5 w-3.5 text-emerald-400" />
-                    <span>Đã copy link quản trị</span>
-                  </>
-                ) : (
-                  <>
-                    <Lock className="h-3.5 w-3.5 text-slate-400" />
-                    <span>Copy link quản trị</span>
-                  </>
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={openSettingsModal}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-800 bg-[#091020] px-3.5 py-2 text-xs font-medium text-slate-200 hover:border-slate-600 hover:bg-[#131D33] cursor-pointer"
-              >
-                <Settings className="h-3.5 w-3.5 text-sky-400" />
-                <span>Cài đặt</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setDeleteFundError(null);
-                  setDeleteFundOpen(true);
-                }}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-xs font-medium text-rose-300 transition hover:bg-rose-500/20 cursor-pointer"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                <span>Xóa đợt thu</span>
-              </button>
-            </div>
-          </div>
+              </section>
+            )}
+          </aside>
 
-          {isCapitalMode ? (
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 p-3.5">
-                <div className="text-[11px] font-medium text-amber-300">
-                  Còn phải thu
-                </div>
-                <div className="mt-1 text-2xl font-bold tracking-tight text-slate-50 tabular-nums">
-                  <NumberTicker
-                    value={capitalTotals.totalRemaining}
-                    formatValue={formatVND}
-                  />
-                </div>
-              </div>
-              <div className="rounded-xl border border-slate-800 bg-[#091020] p-3.5">
-                <div className="text-[11px] text-slate-400">Đã thu hồi</div>
-                <div className="mt-1 text-2xl font-bold tracking-tight text-emerald-300 tabular-nums">
-                  <NumberTicker
-                    value={capitalTotals.totalPaid}
-                    formatValue={formatVND}
-                  />
-                </div>
-              </div>
-              <div className="rounded-xl border border-slate-800 bg-[#091020] p-3.5">
-                <div className="text-[11px] text-slate-400">Tổng vốn giao</div>
-                <div className="mt-1 text-2xl font-bold tracking-tight text-slate-100 tabular-nums">
-                  <NumberTicker
-                    value={capitalTotals.totalDebt}
-                    formatValue={formatVND}
-                  />
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div className="rounded-xl border border-sky-400/30 bg-sky-500/10 p-3.5">
-                <div className="text-[11px] font-medium text-sky-300">Đã thu được</div>
-                <div className="mt-1 text-2xl font-bold tracking-tight text-slate-50 tabular-nums">
-                  <NumberTicker
-                    value={totalCollected}
-                    formatValue={formatVND}
-                  />
-                </div>
-                <div className="mt-0.5 text-[11px] text-sky-300/80 tabular-nums">
-                  {progressPercent}% mục tiêu ({formatVND(targetTotal)})
-                </div>
-              </div>
-              <div className="rounded-xl border border-slate-800 bg-[#091020] p-3.5">
-                <div className="text-[11px] text-slate-400">Số người đã nộp</div>
-                <div className="mt-1 text-2xl font-bold tracking-tight text-slate-100 tabular-nums">
-                  {sortedSubmissions.length} / {fund.target_people}
-                </div>
-              </div>
-              <div className="rounded-xl border border-slate-800 bg-[#091020] p-3.5">
-                <div className="text-[11px] text-slate-400">Cần kiểm tra tay</div>
-                <div
-                  className={`mt-1 text-2xl font-bold tracking-tight tabular-nums ${
-                    needsReviewCount > 0 ? "text-amber-300" : "text-emerald-300"
+          {/* Cột phải: Vùng làm việc chính */}
+          <div className="min-w-0 space-y-4">
+            {isCapitalMode && (
+              <div
+                role="tablist"
+                aria-label="Phân mục quản trị"
+                className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-700/60 bg-[#0F172A]/95 p-1.5 shadow-lg shadow-black/25"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === "capital"}
+                  onClick={() => setActiveTab("capital")}
+                  className={`inline-flex min-h-[40px] flex-1 items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-xs font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 cursor-pointer ${
+                    activeTab === "capital"
+                      ? "bg-[#131D33] text-sky-300 shadow-xs ring-1 ring-sky-400/30"
+                      : "text-slate-400 hover:bg-[#091020] hover:text-slate-200"
                   }`}
                 >
-                  {needsReviewCount} lượt nộp
-                </div>
-              </div>
-            </div>
-          )}
-
-          <div className="flex items-center gap-2 rounded-xl border border-slate-800 bg-[#091020] px-3 py-2 text-xs text-slate-400">
-            <Info className="h-3.5 w-3.5 shrink-0 text-sky-400" />
-            <span>
-              {isProofExpired(fund.created_at) ? (
-                <>
-                  Ảnh bill đã tự xóa sau {PROOF_RETENTION_DAYS} ngày (tên &amp; số tiền vẫn giữ nguyên).
-                </>
-              ) : (
-                <>
-                  Ảnh bill tự xóa sau {PROOF_RETENTION_DAYS} ngày ·{" "}
-                  <span className="font-medium text-slate-200">
-                    {formatProofRetentionRemaining(fund.created_at)}
+                  <Users className="h-3.5 w-3.5 shrink-0" />
+                  <span>Công nợ từng người</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
+                      activeTab === "capital"
+                        ? "bg-sky-500/20 text-sky-300"
+                        : "bg-slate-800 text-slate-400"
+                    }`}
+                  >
+                    {capitalMembers.length}
                   </span>
-                </>
-              )}
-            </span>
-          </div>
-        </section>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === "submissions"}
+                  onClick={() => setActiveTab("submissions")}
+                  className={`inline-flex min-h-[40px] flex-1 items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-xs font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 cursor-pointer ${
+                    activeTab === "submissions"
+                      ? "bg-[#131D33] text-sky-300 shadow-xs ring-1 ring-sky-400/30"
+                      : "text-slate-400 hover:bg-[#091020] hover:text-slate-200"
+                  }`}
+                >
+                  <ReceiptText className="h-3.5 w-3.5 shrink-0" />
+                  <span>Minh chứng &amp; duyệt</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
+                      activeTab === "submissions"
+                        ? "bg-sky-500/20 text-sky-300"
+                        : "bg-slate-800 text-slate-400"
+                    }`}
+                  >
+                    {sortedSubmissions.length}
+                  </span>
+                  {needsReviewCount > 0 && (
+                    <span className="rounded-full border border-amber-400/30 bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300 tabular-nums">
+                      {needsReviewCount} cần duyệt
+                    </span>
+                  )}
+                </button>
+              </div>
+            )}
 
-        {isCapitalMode && (
-          <AdminCapitalPanel
-            slug={fund.slug}
-            adminToken={adminToken}
-            fund={fund}
-            members={capitalMembers}
-            debtLogs={debtLogs}
-            quickAmountSlots={fund.quick_amount_slots ?? []}
-            onUpdated={({ members, debtLogs: nextDebtLogs, auditLogs: nextAudit }) => {
-              setCapitalMembers(members);
-              setDebtLogs(nextDebtLogs);
-              if (Array.isArray(nextAudit)) {
-                setAuditLogs(nextAudit);
-              }
-            }}
-            onFundUpdated={setFund}
-            onSlotsUpdated={(slots, nextAudit) => {
-              setFund((prev) => ({ ...prev, quick_amount_slots: slots }));
-              if (Array.isArray(nextAudit)) {
-                setAuditLogs(nextAudit);
-              }
-            }}
-            onRefreshAll={handleRefresh}
-          />
-        )}
+            {isCapitalMode && (
+              <div className={activeTab === "capital" ? "" : "hidden"}>
+                <AdminCapitalPanel
+                  slug={fund.slug}
+                  adminToken={adminToken}
+                  fund={fund}
+                  members={capitalMembers}
+                  debtLogs={debtLogs}
+                  quickAmountSlots={fund.quick_amount_slots ?? []}
+                  hideSheetHeaderControls
+                  sheetActionsRef={sheetActionsRef}
+                  onSheetSyncingChange={setSheetSyncing}
+                  onUpdated={({
+                    members,
+                    debtLogs: nextDebtLogs,
+                    auditLogs: nextAudit,
+                  }) => {
+                    setCapitalMembers(members);
+                    setDebtLogs(nextDebtLogs);
+                    if (Array.isArray(nextAudit)) {
+                      setAuditLogs(nextAudit);
+                    }
+                  }}
+                  onFundUpdated={setFund}
+                  onSlotsUpdated={(slots, nextAudit) => {
+                    setFund((prev) => ({
+                      ...prev,
+                      quick_amount_slots: slots,
+                    }));
+                    if (Array.isArray(nextAudit)) {
+                      setAuditLogs(nextAudit);
+                    }
+                  }}
+                  onRefreshAll={handleRefresh}
+                />
+              </div>
+            )}
 
-        {/* Admin Submissions Table */}
-        <section className="overflow-hidden rounded-2xl border border-slate-700/60 bg-[#0F172A]/95 shadow-xl shadow-black/30">
+            {/* Admin Submissions Table */}
+            <section
+              className={`overflow-hidden rounded-2xl border border-slate-700/60 bg-[#0F172A]/95 shadow-xl shadow-black/30 ${
+                isCapitalMode && activeTab !== "submissions" ? "hidden" : ""
+              }`}
+            >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-4 py-3">
             <h2
               id={tableHeadingId}
@@ -1044,6 +1208,8 @@ export function AdminFundClient({
             )}
           </section>
         )}
+          </div>
+        </div>
       </main>
 
       <ModalDialog
