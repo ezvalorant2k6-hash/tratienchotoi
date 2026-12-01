@@ -18,6 +18,9 @@ create table if not exists public.funds (
   qr_bank_name text,
   expected_members text[] not null default '{}',
   quick_amount_slots integer[] not null default '{}',
+  sheet_url text,
+  sheet_config jsonb,
+  sheet_last_synced_at timestamptz,
   created_at timestamptz not null default now()
 );
 
@@ -25,17 +28,8 @@ create table if not exists public.capital_members (
   id uuid primary key default gen_random_uuid(),
   fund_id uuid not null references public.funds(id) on delete cascade,
   name text not null,
+  email text,
   total_debt integer not null default 0 check (total_debt >= 0),
-  deleted_at timestamptz,
-  created_at timestamptz not null default now()
-);
-
-create table if not exists public.capital_debt_logs (
-  id uuid primary key default gen_random_uuid(),
-  fund_id uuid not null references public.funds(id) on delete cascade,
-  member_id uuid not null references public.capital_members(id) on delete cascade,
-  delta_amount integer not null check (delta_amount <> 0),
-  note text,
   deleted_at timestamptz,
   created_at timestamptz not null default now()
 );
@@ -51,7 +45,21 @@ create table if not exists public.submissions (
   ai_note text,
   ai_extracted_amount integer,
   ai_extracted_recipient text,
+  payer_note text,
+  debt_log_ids uuid[] not null default '{}',
   submitted_after_seconds integer not null default 0,
+  deleted_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.capital_debt_logs (
+  id uuid primary key default gen_random_uuid(),
+  fund_id uuid not null references public.funds(id) on delete cascade,
+  member_id uuid not null references public.capital_members(id) on delete cascade,
+  delta_amount integer not null check (delta_amount <> 0),
+  note text,
+  sheet_row_key text,
+  paid_submission_id uuid references public.submissions(id) on delete set null,
   deleted_at timestamptz,
   created_at timestamptz not null default now()
 );
@@ -72,6 +80,8 @@ create index if not exists idx_capital_members_fund_id on public.capital_members
 create index if not exists idx_capital_members_deleted_at on public.capital_members(fund_id, deleted_at);
 create index if not exists idx_capital_debt_logs_fund_id on public.capital_debt_logs(fund_id, created_at desc);
 create index if not exists idx_capital_debt_logs_member_id on public.capital_debt_logs(member_id, created_at desc);
+create index if not exists idx_capital_debt_logs_sheet_key on public.capital_debt_logs(fund_id, sheet_row_key) where sheet_row_key is not null;
+create index if not exists idx_capital_debt_logs_paid_sub on public.capital_debt_logs(paid_submission_id) where paid_submission_id is not null;
 create index if not exists idx_submissions_fund_id on public.submissions(fund_id, created_at desc);
 create index if not exists idx_submissions_member_id on public.submissions(member_id);
 create index if not exists idx_submissions_deleted_at on public.submissions(fund_id, deleted_at);

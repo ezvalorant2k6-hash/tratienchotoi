@@ -148,10 +148,12 @@ export function PublicFundClient({
         prev.map((m) => {
           if (m.id !== created.member_id) return m;
           const nextPaid = m.paid_amount + created.amount_paid;
+          const paidIds = new Set(created.debt_log_ids ?? []);
           return {
             ...m,
             paid_amount: nextPaid,
             remaining_debt: Math.max(0, m.total_debt - nextPaid),
+            unpaid_batches: m.unpaid_batches.filter((b) => !paidIds.has(b.id)),
           };
         })
       );
@@ -218,7 +220,7 @@ export function PublicFundClient({
             {savedAdminToken && (
               <Link
                 href={`/f/${fund.slug}/admin?token=${savedAdminToken}`}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[slate-800] bg-[#0F172A] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-[#16223A]"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-[#0F172A] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-[#16223A]"
               >
                 <Lock className="h-3.5 w-3.5 text-slate-400" />
                 <span>Quản trị</span>
@@ -227,7 +229,7 @@ export function PublicFundClient({
             <button
               type="button"
               onClick={handleCopyPublicLink}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[slate-800] bg-[#0F172A] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-[#16223A] active:scale-[0.98]"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-[#0F172A] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-[#16223A] active:scale-[0.98]"
             >
               {copiedLink ? (
                 <>
@@ -301,7 +303,7 @@ export function PublicFundClient({
               type="button"
               onClick={handleRefresh}
               disabled={refreshing}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[slate-800] bg-[#091020] px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:bg-[#16223A] hover:text-white cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-[#091020] px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:bg-[#16223A] hover:text-white cursor-pointer"
               aria-label="Làm mới danh sách"
             >
               <RefreshCw
@@ -351,7 +353,7 @@ export function PublicFundClient({
               </div>
             </div>
           ) : (
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[slate-800] pt-3 text-xs text-slate-400 tabular-nums">
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-3 text-xs text-slate-400 tabular-nums">
               <span>Chọn tên của bạn bên dưới để xem dư nợ và gửi bill.</span>
               <span className="font-medium text-slate-200">
                 {sortedSubmissions.length} lượt đã nộp
@@ -377,6 +379,7 @@ export function PublicFundClient({
                   unpaidMembers={[]}
                   expectedCount={0}
                   amountPerPerson={0}
+                  isCapitalMode
                   highlightSubmissionId={highlightId}
                 />
               </>

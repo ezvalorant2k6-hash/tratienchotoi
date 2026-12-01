@@ -12,14 +12,18 @@ import {
   ExternalLink,
   Eye,
   History,
+  ImagePlus,
   Info,
+  Loader2,
   Lock,
   Pencil,
   RefreshCw,
+  Settings,
   Trash2,
   Users,
 } from "lucide-react";
 import { toast } from "sonner";
+import { compressImageFile } from "@/lib/image-compress";
 import {
   formatProofRetentionRemaining,
   isProofExpired,
@@ -72,6 +76,14 @@ export function AdminFundClient({
   const [debtLogs, setDebtLogs] = useState<CapitalDebtLog[]>(initialDebtLogs);
   const [auditLogs, setAuditLogs] = useState<FundAuditLog[]>(initialAuditLogs);
   const [auditLogOpen, setAuditLogOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTitle, setSettingsTitle] = useState(initialFund.title);
+  const [settingsDesc, setSettingsDesc] = useState(initialFund.description ?? "");
+  const [settingsQrFile, setSettingsQrFile] = useState<File | null>(null);
+  const [settingsQrPreview, setSettingsQrPreview] = useState<string | null>(
+    null
+  );
+  const [savingSettings, setSavingSettings] = useState(false);
   const isCapitalMode = fund.mode === "capital";
   const [copiedKey, setCopiedKey] = useState<
     "public" | "admin" | "unpaid" | null
@@ -379,6 +391,66 @@ export function AdminFundClient({
     }
   };
 
+  const openSettingsModal = () => {
+    setSettingsTitle(fund.title);
+    setSettingsDesc(fund.description ?? "");
+    if (settingsQrPreview) URL.revokeObjectURL(settingsQrPreview);
+    setSettingsQrFile(null);
+    setSettingsQrPreview(null);
+    setSettingsOpen(true);
+  };
+
+  const handleSaveSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (savingSettings) return;
+    if (!settingsTitle.trim()) {
+      toast.error("Tiêu đề không được để trống.");
+      return;
+    }
+
+    setSavingSettings(true);
+    try {
+      const body = new FormData();
+      body.append("title", settingsTitle.trim());
+      body.append("description", settingsDesc.trim());
+      if (settingsQrFile) {
+        const compressedQr = await compressImageFile(settingsQrFile, {
+          maxDimension: 960,
+          quality: 0.85,
+        });
+        body.append("qrFile", compressedQr);
+      }
+
+      const res = await fetch(
+        `/api/funds/${fund.slug}?token=${encodeURIComponent(adminToken)}`,
+        {
+          method: "PATCH",
+          body,
+        }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Không thể cập nhật cài đặt.");
+      }
+
+      setFund(data.fund);
+      if (Array.isArray(data.auditLogs)) {
+        setAuditLogs(data.auditLogs);
+      }
+      if (settingsQrPreview) URL.revokeObjectURL(settingsQrPreview);
+      setSettingsQrFile(null);
+      setSettingsQrPreview(null);
+      setSettingsOpen(false);
+      toast.success("Đã cập nhật thông tin đợt thu");
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Lỗi khi cập nhật đợt thu."
+      );
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
   const handleDeleteFund = async () => {
     if (deletingFund) return;
     setDeletingFund(true);
@@ -564,6 +636,14 @@ export function AdminFundClient({
               </button>
               <button
                 type="button"
+                onClick={openSettingsModal}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-800 bg-[#091020] px-3.5 py-2 text-xs font-medium text-slate-200 hover:border-slate-600 hover:bg-[#131D33] cursor-pointer"
+              >
+                <Settings className="h-3.5 w-3.5 text-sky-400" />
+                <span>Cài đặt</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => {
                   setDeleteFundError(null);
                   setDeleteFundOpen(true);
@@ -641,7 +721,7 @@ export function AdminFundClient({
             </div>
           )}
 
-          <div className="flex items-center gap-2 rounded-xl border border-[slate-800] bg-[#091020] px-3 py-2 text-xs text-slate-400">
+          <div className="flex items-center gap-2 rounded-xl border border-slate-800 bg-[#091020] px-3 py-2 text-xs text-slate-400">
             <Info className="h-3.5 w-3.5 shrink-0 text-sky-400" />
             <span>
               {isProofExpired(fund.created_at) ? (
@@ -664,6 +744,7 @@ export function AdminFundClient({
           <AdminCapitalPanel
             slug={fund.slug}
             adminToken={adminToken}
+            fund={fund}
             members={capitalMembers}
             debtLogs={debtLogs}
             quickAmountSlots={fund.quick_amount_slots ?? []}
@@ -674,6 +755,7 @@ export function AdminFundClient({
                 setAuditLogs(nextAudit);
               }
             }}
+            onFundUpdated={setFund}
             onSlotsUpdated={(slots, nextAudit) => {
               setFund((prev) => ({ ...prev, quick_amount_slots: slots }));
               if (Array.isArray(nextAudit)) {
@@ -686,7 +768,7 @@ export function AdminFundClient({
 
         {/* Admin Submissions Table */}
         <section className="overflow-hidden rounded-2xl border border-slate-700/60 bg-[#0F172A]/95 shadow-xl shadow-black/30">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[slate-800] px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-4 py-3">
             <h2
               id={tableHeadingId}
               className="text-sm font-semibold text-slate-100"
@@ -708,7 +790,7 @@ export function AdminFundClient({
             >
               <table className="w-full border-collapse text-left text-sm">
                 <thead>
-                  <tr className="border-b border-[slate-800] bg-[#091020] text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                  <tr className="border-b border-slate-800 bg-[#091020] text-[11px] font-medium uppercase tracking-wider text-slate-400">
                     <th scope="col" className="w-10 px-4 py-2.5 tabular-nums">
                       #
                     </th>
@@ -732,7 +814,7 @@ export function AdminFundClient({
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[slate-800]/70">
+                <tbody className="divide-y divide-slate-800/70">
                   {sortedSubmissions.map((sub, idx) => {
                     const isEditing = editingId === sub.id;
                     const isBusy = busyId === sub.id;
@@ -743,7 +825,12 @@ export function AdminFundClient({
                           {idx + 1}
                         </td>
                         <td className="px-4 py-3 font-medium text-slate-100">
-                          {sub.payer_name}
+                          <div>{sub.payer_name}</div>
+                          {sub.payer_note && (
+                            <div className="mt-0.5 text-[11px] font-normal text-slate-400">
+                              {sub.payer_note}
+                            </div>
+                          )}
                         </td>
                         <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap">
                           {isEditing ? (
@@ -771,7 +858,7 @@ export function AdminFundClient({
                               <button
                                 type="button"
                                 onClick={() => setEditingId(null)}
-                                className="rounded border border-[slate-800] px-2 py-1 text-[11px] text-slate-400 hover:text-slate-200"
+                                className="rounded border border-slate-800 px-2 py-1 text-[11px] text-slate-400 hover:text-slate-200"
                               >
                                 Hủy
                               </button>
@@ -797,7 +884,7 @@ export function AdminFundClient({
                             <button
                               type="button"
                               onClick={() => setPreviewSubmission(sub)}
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-[slate-800] bg-[#091020] px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-[#16223A]"
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-[#091020] px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-[#16223A]"
                             >
                               <Eye className="h-3.5 w-3.5 text-sky-400" />
                               <span>Xem bill</span>
@@ -809,9 +896,11 @@ export function AdminFundClient({
                           )}
                         </td>
                         <td className="px-4 py-3 text-right text-xs text-slate-400 tabular-nums whitespace-nowrap">
-                          {formatElapsedSinceCreation(
-                            sub.submitted_after_seconds
-                          )}
+                          {isCapitalMode
+                            ? formatDateTimeVN(sub.created_at)
+                            : formatElapsedSinceCreation(
+                                sub.submitted_after_seconds
+                              )}
                         </td>
                         <td className="px-4 py-3 text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-1.5">
@@ -883,7 +972,7 @@ export function AdminFundClient({
 
         {!isCapitalMode && fund.expected_members.length > 0 && (
           <section className="rounded-2xl border border-slate-700/60 bg-[#0F172A]/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] p-4 shadow-lg shadow-black/25">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[slate-800]">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
               <div className="flex items-center gap-2">
                 <Users className="h-4 w-4 text-sky-400" />
                 <h3 className="text-sm font-semibold text-slate-100">
@@ -903,7 +992,7 @@ export function AdminFundClient({
                         .join("\n")}`
                     )
                   }
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[slate-800] bg-[#091020] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-[#16223A]"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-[#091020] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-[#16223A]"
                 >
                   {copiedKey === "unpaid" ? (
                     <>
@@ -928,7 +1017,7 @@ export function AdminFundClient({
                 {unpaidMembers.map((name) => (
                   <span
                     key={name}
-                    className="rounded-lg border border-[slate-800] bg-[#091020] px-2.5 py-1 text-xs text-slate-300"
+                    className="rounded-lg border border-slate-800 bg-[#091020] px-2.5 py-1 text-xs text-slate-300"
                   >
                     {name}
                   </span>
@@ -951,7 +1040,7 @@ export function AdminFundClient({
       >
         {previewSubmission && (
           <div className="space-y-3">
-            <div className="overflow-hidden rounded-xl border border-[slate-800] bg-[#060B16] p-2">
+            <div className="overflow-hidden rounded-xl border border-slate-800 bg-[#060B16] p-2">
               {previewSubmission.proof_url ? (
                 <>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -1035,7 +1124,7 @@ export function AdminFundClient({
               type="button"
               disabled={deletingFund}
               onClick={() => setDeleteFundOpen(false)}
-              className="rounded-lg border border-[slate-800] bg-[#091020] px-3.5 py-2 font-medium text-slate-200 hover:bg-[#16223A] disabled:opacity-50"
+              className="rounded-lg border border-slate-800 bg-[#091020] px-3.5 py-2 font-medium text-slate-200 hover:bg-[#16223A] disabled:opacity-50"
             >
               Hủy
             </button>
@@ -1056,6 +1145,100 @@ export function AdminFundClient({
         onClose={() => setAuditLogOpen(false)}
         logs={auditLogs}
       />
+
+      <ModalDialog
+        open={settingsOpen}
+        onClose={() => {
+          if (!savingSettings) setSettingsOpen(false);
+        }}
+        title="Cài đặt đợt thu & Đổi ảnh QR"
+        maxWidthClass="max-w-md"
+      >
+        <form onSubmit={handleSaveSettings} className="space-y-4 text-xs">
+          <div>
+            <label className="block font-medium text-slate-200">
+              Tiêu đề đợt thu <span className="text-rose-400">*</span>
+            </label>
+            <input
+              type="text"
+              maxLength={140}
+              required
+              value={settingsTitle}
+              onChange={(e) => setSettingsTitle(e.target.value)}
+              className="mt-1.5 block min-h-[42px] w-full rounded-xl border border-slate-700 bg-[#091020] px-3.5 py-2 text-sm text-slate-100 focus:border-sky-400 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="block font-medium text-slate-200">
+              Ghi chú chuyển khoản (tùy chọn)
+            </label>
+            <input
+              type="text"
+              maxLength={240}
+              value={settingsDesc}
+              onChange={(e) => setSettingsDesc(e.target.value)}
+              placeholder="VD: Nội dung CK: Tên + Mã đơn"
+              className="mt-1.5 block min-h-[42px] w-full rounded-xl border border-slate-700 bg-[#091020] px-3.5 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <span className="block font-medium text-slate-200">
+              Ảnh mã QR nhận tiền
+            </span>
+            <div className="mt-1.5 flex items-center gap-3 rounded-xl border border-slate-800 bg-[#091020] p-3">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={settingsQrPreview || fund.qr_image_url}
+                alt="QR hiện tại"
+                className="h-20 w-20 shrink-0 rounded-lg border border-slate-700 bg-white object-contain p-1"
+              />
+              <label className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-xl border border-slate-700 bg-[#0F172A] px-3 py-2 text-xs font-medium text-slate-200 hover:border-sky-400/50">
+                <ImagePlus className="h-3.5 w-3.5 text-sky-400" />
+                <span>{settingsQrFile ? "Chọn ảnh khác" : "Đổi ảnh QR mới"}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="sr-only"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    if (settingsQrPreview) URL.revokeObjectURL(settingsQrPreview);
+                    setSettingsQrFile(file);
+                    setSettingsQrPreview(URL.createObjectURL(file));
+                  }}
+                />
+              </label>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <button
+              type="button"
+              disabled={savingSettings}
+              onClick={() => setSettingsOpen(false)}
+              className="min-h-[38px] rounded-xl border border-slate-700 bg-[#091020] px-3.5 py-2 font-medium text-slate-200 hover:bg-[#131D33] cursor-pointer"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              disabled={savingSettings}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-sky-500 px-4 py-2 font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-60 cursor-pointer"
+            >
+              {savingSettings ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span>Đang lưu...</span>
+                </>
+              ) : (
+                <span>Lưu thay đổi</span>
+              )}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
     </div>
   );
 }

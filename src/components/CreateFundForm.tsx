@@ -22,12 +22,19 @@ import { compressImageFile } from "@/lib/image-compress";
 import {
   formatDateTimeVN,
   formatVND,
-  parseMemberList,
+  parseMemberContactsList,
 } from "@/lib/vietnamese";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { GoogleSheetConfigurator } from "@/components/GoogleSheetConfigurator";
 import { MultiPhotoRosterInput } from "@/components/MultiPhotoRosterInput";
-import type { FundMode, LocalSavedFund, PublicFund } from "@/types/fund";
+import type {
+  FundMode,
+  LocalSavedFund,
+  MemberContactInput,
+  PublicFund,
+  SheetColumnConfig,
+} from "@/types/fund";
 
 const STORAGE_KEY = "tratienchotoi_my_funds";
 
@@ -78,6 +85,12 @@ export function CreateFundForm() {
   const [targetPeopleInput, setTargetPeopleInput] = useState("");
   const [description, setDescription] = useState("");
   const [expectedMembersRaw, setExpectedMembersRaw] = useState("");
+  const [capitalSourceTab, setCapitalSourceTab] = useState<"sheet" | "manual">(
+    "sheet"
+  );
+  const [sheetUrl, setSheetUrl] = useState("");
+  const [sheetConfig, setSheetConfig] = useState<SheetColumnConfig | null>(null);
+  const [sheetRowCount, setSheetRowCount] = useState(0);
 
   const [qrFile, setQrFile] = useState<File | null>(null);
   const [qrPreview, setQrPreview] = useState<string | null>(null);
@@ -123,7 +136,8 @@ export function CreateFundForm() {
     Number(targetPeopleInput.replace(/[^\d]/g, "")) || 0
   );
   const totalTarget = numericAmount * numericPeople;
-  const parsedMembersCount = parseMemberList(expectedMembersRaw).length;
+  const parsedContacts = parseMemberContactsList(expectedMembersRaw);
+  const parsedMembersCount = parsedContacts.length;
 
   const selectQrFile = (file: File | null) => {
     if (!file) return;
@@ -163,14 +177,29 @@ export function CreateFundForm() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [created, qrPreview]);
 
-  const handleMembersExtracted = (extracted: string[]) => {
-    const merged = parseMemberList(
-      [expectedMembersRaw, extracted.join("\n")].filter(Boolean).join("\n")
-    );
-    setExpectedMembersRaw(merged.join("\n"));
+  const handleMembersExtracted = (
+    extracted: string[],
+    contacts?: MemberContactInput[]
+  ) => {
+    const incomingLines =
+      contacts && contacts.length > 0
+        ? contacts.map((c) => (c.email ? `${c.name} - ${c.email}` : c.name))
+        : extracted;
 
-    if (mode === "fixed" && !targetPeopleInput.trim() && merged.length > 0) {
-      setTargetPeopleInput(String(merged.length));
+    const mergedContacts = parseMemberContactsList(
+      [expectedMembersRaw, incomingLines.join("\n")].filter(Boolean).join("\n")
+    );
+    const formattedLines = mergedContacts.map((c) =>
+      c.email ? `${c.name} - ${c.email}` : c.name
+    );
+    setExpectedMembersRaw(formattedLines.join("\n"));
+
+    if (
+      mode === "fixed" &&
+      !targetPeopleInput.trim() &&
+      mergedContacts.length > 0
+    ) {
+      setTargetPeopleInput(String(mergedContacts.length));
     }
   };
 
@@ -192,6 +221,9 @@ export function CreateFundForm() {
         setError("Tổng số người cần thu phải từ 1 đến 1.000.");
         return;
       }
+    } else if (capitalSourceTab === "sheet" && sheetUrl.trim() && !sheetConfig) {
+      setError('Vui lòng bấm "Kiểm tra Sheet" trước khi tạo link.');
+      return;
     }
     if (!qrFile) {
       setError("Vui lòng tải ảnh mã QR ngân hàng hoặc ví điện tử.");
@@ -219,7 +251,13 @@ export function CreateFundForm() {
         String(mode === "fixed" ? numericPeople : parsedMembersCount)
       );
       formData.append("description", description.trim());
-      formData.append("expectedMembers", expectedMembersRaw);
+      if (mode === "capital" && capitalSourceTab === "sheet" && sheetConfig) {
+        formData.append("sheetUrl", sheetUrl.trim());
+        formData.append("sheetConfig", JSON.stringify(sheetConfig));
+      } else {
+        formData.append("expectedMembers", expectedMembersRaw);
+        formData.append("memberContacts", JSON.stringify(parsedContacts));
+      }
       formData.append("qrFile", compressedQr);
 
       const res = await fetch("/api/funds", {
@@ -315,7 +353,7 @@ export function CreateFundForm() {
     return (
       <div className="space-y-6">
         <div className="rounded-2xl border border-slate-700/60 bg-[#0F172A]/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] p-6 shadow-lg shadow-black/25">
-          <div className="flex items-start justify-between gap-4 border-b border-[slate-800] pb-4">
+          <div className="flex items-start justify-between gap-4 border-b border-slate-800 pb-4">
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-300">
@@ -323,7 +361,7 @@ export function CreateFundForm() {
                   Đã tạo link thu tiền
                 </span>
                 {createdAtLabel && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-[slate-800] bg-[#091020] px-2.5 py-0.5 text-[11px] text-slate-400 tabular-nums">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-slate-800 bg-[#091020] px-2.5 py-0.5 text-[11px] text-slate-400 tabular-nums">
                     <Calendar className="h-3 w-3 text-sky-400" />
                     Tạo lúc {createdAtLabel}
                   </span>
@@ -364,7 +402,7 @@ export function CreateFundForm() {
                   readOnly
                   value={publicUrl}
                   aria-label="Link công khai"
-                  className="w-full rounded-lg border border-[slate-800] bg-[#091020] px-3 py-2 font-mono text-xs text-slate-100"
+                  className="w-full rounded-lg border border-slate-800 bg-[#091020] px-3 py-2 font-mono text-xs text-slate-100"
                 />
                 <button
                   type="button"
@@ -386,7 +424,7 @@ export function CreateFundForm() {
               </div>
             </div>
 
-            <div className="rounded-xl border border-[slate-800] bg-[#091020] p-4">
+            <div className="rounded-xl border border-slate-800 bg-[#091020] p-4">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-100">
                   <Lock className="h-3.5 w-3.5 text-slate-400" />
@@ -406,12 +444,12 @@ export function CreateFundForm() {
                   readOnly
                   value={adminUrl}
                   aria-label="Link quản trị bí mật"
-                  className="w-full rounded-lg border border-[slate-800] bg-[#060B16] px-3 py-2 font-mono text-xs text-slate-300"
+                  className="w-full rounded-lg border border-slate-800 bg-[#060B16] px-3 py-2 font-mono text-xs text-slate-300"
                 />
                 <button
                   type="button"
                   onClick={() => copyLink("admin", adminUrl)}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[slate-800] bg-[#0F172A] px-3.5 py-2 text-xs font-medium text-slate-200 transition hover:bg-[#16223A]"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-800 bg-[#0F172A] px-3.5 py-2 text-xs font-medium text-slate-200 transition hover:bg-[#16223A]"
                 >
                   {copiedField === "admin" ? (
                     <>
@@ -429,11 +467,11 @@ export function CreateFundForm() {
             </div>
           </div>
 
-          <div className="mt-5 flex justify-end border-t border-[slate-800] pt-4">
+          <div className="mt-5 flex justify-end border-t border-slate-800 pt-4">
             <button
               type="button"
               onClick={handleCreateAnother}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[slate-800] bg-[#091020] px-3.5 py-2 text-xs font-medium text-slate-200 transition hover:bg-[#16223A] active:scale-[0.98]"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-[#091020] px-3.5 py-2 text-xs font-medium text-slate-200 transition hover:bg-[#16223A] active:scale-[0.98]"
             >
               <Plus className="h-3.5 w-3.5" />
               Tạo đợt thu mới
@@ -473,7 +511,7 @@ export function CreateFundForm() {
               return (
                 <div
                   key={item.slug}
-                  className="rounded-xl border border-[slate-800] bg-[#091020] px-3 py-2.5 transition hover:border-sky-400/40"
+                  className="rounded-xl border border-slate-800 bg-[#091020] px-3 py-2.5 transition hover:border-sky-400/40"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
@@ -505,7 +543,7 @@ export function CreateFundForm() {
                     <div className="flex shrink-0 items-center gap-1.5">
                       <Link
                         href={`/f/${item.slug}`}
-                        className="rounded-md border border-[slate-800] bg-[#0F172A] px-2 py-1 text-[11px] font-medium text-slate-200 hover:bg-[#16223A]"
+                        className="rounded-md border border-slate-800 bg-[#0F172A] px-2 py-1 text-[11px] font-medium text-slate-200 hover:bg-[#16223A]"
                       >
                         Công khai
                       </Link>
@@ -532,7 +570,7 @@ export function CreateFundForm() {
                   </div>
 
                   {isConfirming && (
-                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[slate-800] pt-2 text-[11px]">
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-2 text-[11px]">
                       <span className="text-rose-300">
                         Xóa link, ảnh QR và toàn bộ lượt nộp?
                       </span>
@@ -549,7 +587,7 @@ export function CreateFundForm() {
                           type="button"
                           disabled={isDeleting}
                           onClick={() => setConfirmDeleteSlug(null)}
-                          className="rounded border border-[slate-800] px-2 py-0.5 text-slate-300 hover:bg-[#16223A]"
+                          className="rounded border border-slate-800 px-2 py-0.5 text-slate-300 hover:bg-[#16223A]"
                         >
                           Hủy
                         </button>
@@ -643,7 +681,7 @@ export function CreateFundForm() {
                 ? "VD: Thu hồi vốn Tháng 11 / Công nợ lô hàng"
                 : "VD: Quỹ lớp tháng 11 / Tiền lẩu tối thứ 6"
             }
-            className="mt-1.5 block w-full rounded-xl border border-[slate-800] bg-[#091020] px-3.5 py-2.5 text-base text-slate-100 placeholder:text-slate-500 transition focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
+            className="mt-1.5 block w-full rounded-xl border border-slate-800 bg-[#091020] px-3.5 py-2.5 text-base text-slate-100 placeholder:text-slate-500 transition focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
           />
         </div>
 
@@ -668,7 +706,7 @@ export function CreateFundForm() {
                   if (error) setError(null);
                 }}
                 placeholder="VD: 50000"
-                className="mt-1.5 block w-full rounded-xl border border-[slate-800] bg-[#091020] px-3.5 py-2.5 text-base text-slate-100 tabular-nums placeholder:text-slate-500 transition focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
+                className="mt-1.5 block w-full rounded-xl border border-slate-800 bg-[#091020] px-3.5 py-2.5 text-base text-slate-100 tabular-nums placeholder:text-slate-500 transition focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
               />
               {numericAmount > 0 && (
                 <div className="mt-1 text-xs text-slate-400 tabular-nums">
@@ -699,7 +737,7 @@ export function CreateFundForm() {
                   if (error) setError(null);
                 }}
                 placeholder="VD: 10"
-                className="mt-1.5 block w-full rounded-xl border border-[slate-800] bg-[#091020] px-3.5 py-2.5 text-base text-slate-100 tabular-nums placeholder:text-slate-500 transition focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
+                className="mt-1.5 block w-full rounded-xl border border-slate-800 bg-[#091020] px-3.5 py-2.5 text-base text-slate-100 tabular-nums placeholder:text-slate-500 transition focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
               />
               {totalTarget > 0 && (
                 <div className="mt-1 text-xs text-slate-400 tabular-nums">
@@ -769,7 +807,7 @@ export function CreateFundForm() {
                 </div>
                 <label
                   htmlFor={qrInputId}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[slate-800] bg-[#0F172A] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-[#16223A]"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-800 bg-[#0F172A] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-[#16223A]"
                 >
                   Đổi ảnh QR khác
                 </label>
@@ -792,13 +830,54 @@ export function CreateFundForm() {
 
         {/* Bước 3: Danh sách tên & Ghi chú */}
         <div className="space-y-3 border-t border-slate-800/80 pt-5">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-sky-300">
-            <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-sky-500/20 text-[11px] font-bold text-sky-300">
-              3
-            </span>
-            <span>Danh sách tên &amp; Ghi chú</span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-sky-300">
+              <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-sky-500/20 text-[11px] font-bold text-sky-300">
+                3
+              </span>
+              <span>Danh sách tên &amp; Ghi chú</span>
+            </div>
+
+            {mode === "capital" && (
+              <div className="inline-flex rounded-xl border border-slate-800 bg-[#091020] p-0.5 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setCapitalSourceTab("sheet")}
+                  className={`rounded-lg px-2.5 py-1 font-medium transition cursor-pointer ${
+                    capitalSourceTab === "sheet"
+                      ? "bg-emerald-500/20 text-emerald-300"
+                      : "text-slate-400 hover:text-slate-200"
+                  }`}
+                >
+                  Google Sheet (Tự động)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCapitalSourceTab("manual")}
+                  className={`rounded-lg px-2.5 py-1 font-medium transition cursor-pointer ${
+                    capitalSourceTab === "manual"
+                      ? "bg-sky-500/20 text-sky-300"
+                      : "text-slate-400 hover:text-slate-200"
+                  }`}
+                >
+                  Nhập tay / Ảnh AI
+                </button>
+              </div>
+            )}
           </div>
 
+        {mode === "capital" && capitalSourceTab === "sheet" ? (
+          <GoogleSheetConfigurator
+            initialUrl={sheetUrl}
+            initialConfig={sheetConfig}
+            onChange={({ sheetUrl: nextUrl, sheetConfig: nextCfg, totalValidRows }) => {
+              setSheetUrl(nextUrl);
+              setSheetConfig(nextCfg);
+              setSheetRowCount(totalValidRows);
+              if (error) setError(null);
+            }}
+          />
+        ) : (
         <div className="rounded-xl border border-slate-800 bg-[#091020] p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label
@@ -842,12 +921,18 @@ export function CreateFundForm() {
             onChange={(e) => setExpectedMembersRaw(e.target.value)}
             placeholder={
               mode === "capital"
-                ? "Nhập tên từng người (mỗi dòng 1 người) hoặc quét ảnh ở trên. Số tiền nợ sẽ cộng ở trang quản trị sau khi tạo."
+                ? "Nhập tên (kèm Gmail nếu có), mỗi dòng 1 người:\nNguyễn Văn An - an@gmail.com\nTrần Thị Bình"
                 : "Nhập mỗi người 1 dòng hoặc dùng AI lọc ảnh ở trên:\nNguyễn Văn An\nTrần Thị Bình"
             }
-            className="block w-full rounded-xl border border-[slate-800] bg-[#060B16] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
+            className="block w-full rounded-xl border border-slate-800 bg-[#060B16] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
           />
         </div>
+        )}
+        {mode === "capital" && capitalSourceTab === "sheet" && sheetRowCount > 0 && (
+          <p className="text-[11px] text-emerald-300">
+            Sẵn sàng nạp {sheetRowCount} dòng vận đơn ngay khi bấm tạo link.
+          </p>
+        )}
 
         <div>
           <label

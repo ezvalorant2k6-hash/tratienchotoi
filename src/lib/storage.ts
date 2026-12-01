@@ -3,6 +3,10 @@ import fs from "fs/promises";
 import path from "path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { isProofExpired, PROOF_RETENTION_MS } from "@/lib/retention";
+import {
+  extractRowsWithConfig,
+  fetchAndParseGoogleSheet,
+} from "@/lib/google-sheet";
 import { normalizeName, sortByVietnameseLastName } from "@/lib/vietnamese";
 import type {
   AiStatus,
@@ -13,9 +17,12 @@ import type {
   Fund,
   FundAuditLog,
   FundMode,
+  MemberContactInput,
+  PublicCapitalDebtBatch,
   PublicCapitalMember,
   PublicFund,
   PublicSubmission,
+  SheetColumnConfig,
   Submission,
 } from "@/types/fund";
 
@@ -79,24 +86,32 @@ async function readLocalDb(): Promise<LocalDbSchema> {
             quick_amount_slots: Array.isArray(f.quick_amount_slots)
               ? f.quick_amount_slots
               : [],
+            sheet_url: f.sheet_url ?? null,
+            sheet_config: f.sheet_config ?? null,
+            sheet_last_synced_at: f.sheet_last_synced_at ?? null,
           }))
         : [],
       submissions: Array.isArray(parsed.submissions)
         ? parsed.submissions.map((s) => ({
             ...s,
             member_id: s.member_id ?? null,
+            payer_note: s.payer_note ?? null,
+            debt_log_ids: Array.isArray(s.debt_log_ids) ? s.debt_log_ids : [],
             deleted_at: s.deleted_at ?? null,
           }))
         : [],
       capitalMembers: Array.isArray(parsed.capitalMembers)
         ? parsed.capitalMembers.map((m) => ({
             ...m,
+            email: m.email ?? null,
             deleted_at: m.deleted_at ?? null,
           }))
         : [],
       capitalDebtLogs: Array.isArray(parsed.capitalDebtLogs)
         ? parsed.capitalDebtLogs.map((l) => ({
             ...l,
+            sheet_row_key: l.sheet_row_key ?? null,
+            paid_submission_id: l.paid_submission_id ?? null,
             deleted_at: l.deleted_at ?? null,
           }))
         : [],
@@ -170,13 +185,21 @@ export function toPublicFund(fund: Fund): PublicFund {
     quick_amount_slots: Array.isArray(rest.quick_amount_slots)
       ? rest.quick_amount_slots
       : [],
+    sheet_url: rest.sheet_url ?? null,
+    sheet_config: rest.sheet_config ?? null,
+    sheet_last_synced_at: rest.sheet_last_synced_at ?? null,
   };
 }
 
 export function toPublicSubmission(sub: Submission): PublicSubmission {
   const { proof_image_path: _ignored, ...rest } = sub;
   void _ignored;
-  return { ...rest, member_id: rest.member_id ?? null };
+  return {
+    ...rest,
+    member_id: rest.member_id ?? null,
+    payer_note: rest.payer_note ?? null,
+    debt_log_ids: Array.isArray(rest.debt_log_ids) ? rest.debt_log_ids : [],
+  };
 }
 
 export interface CreateFundInput {
@@ -186,6 +209,9 @@ export interface CreateFundInput {
   amount_per_person: number;
   target_people: number;
   expected_members: string[];
+  memberContacts?: MemberContactInput[];
+  sheet_url?: string | null;
+  sheet_config?: SheetColumnConfig | null;
   qrBuffer: Buffer;
   qrMimeType: string;
   qr_recipient_name: string | null;
@@ -236,6 +262,9 @@ export async function createFund(input: CreateFundInput): Promise<Fund> {
       qr_bank_name: input.qr_bank_name,
       expected_members: input.expected_members,
       quick_amount_slots: [],
+      sheet_url: input.sheet_url ?? null,
+      sheet_config: input.sheet_config ?? null,
+      sheet_last_synced_at: null,
       created_at,
     };
 
@@ -249,11 +278,16 @@ export async function createFund(input: CreateFundInput): Promise<Fund> {
       throw new Error(`Không thể lưu đợt thu vào Supabase: ${error?.message}`);
     }
 
-    if (input.mode === "capital" && input.expected_members.length > 0) {
+    const contactList: MemberContactInput[] =
+      input.memberContacts && input.memberContacts.length > 0
+        ? input.memberContacts
+        : input.expected_members.map((name) => ({ name, email: null }));
+
+    if (input.mode === "capital" && contactList.length > 0) {
       const seen = new Set<string>();
       const memberRows: CapitalMember[] = [];
-      for (const rawName of input.expected_members) {
-        const clean = rawName.trim();
+      for (const item of contactList) {
+        const clean = item.name.trim();
         const key = normalizeName(clean);
         if (!clean || !key || seen.has(key)) continue;
         seen.add(key);
@@ -261,6 +295,7 @@ export async function createFund(input: CreateFundInput): Promise<Fund> {
           id: crypto.randomUUID(),
           fund_id: id,
           name: clean,
+          email: item.email ?? null,
           total_debt: 0,
           deleted_at: null,
           created_at,
@@ -284,6 +319,9 @@ export async function createFund(input: CreateFundInput): Promise<Fund> {
       quick_amount_slots: Array.isArray((data as Fund).quick_amount_slots)
         ? (data as Fund).quick_amount_slots
         : [],
+      sheet_url: (data as Fund).sheet_url ?? null,
+      sheet_config: (data as Fund).sheet_config ?? null,
+      sheet_last_synced_at: (data as Fund).sheet_last_synced_at ?? null,
     };
   }
 
@@ -307,16 +345,24 @@ export async function createFund(input: CreateFundInput): Promise<Fund> {
     qr_bank_name: input.qr_bank_name,
     expected_members: input.expected_members,
     quick_amount_slots: [],
+    sheet_url: input.sheet_url ?? null,
+    sheet_config: input.sheet_config ?? null,
+    sheet_last_synced_at: null,
     created_at,
   };
 
   return withLocalLock(async () => {
     const db = await readLocalDb();
     db.funds.push(record);
-    if (input.mode === "capital" && input.expected_members.length > 0) {
+    const contactList: MemberContactInput[] =
+      input.memberContacts && input.memberContacts.length > 0
+        ? input.memberContacts
+        : input.expected_members.map((name) => ({ name, email: null }));
+
+    if (input.mode === "capital" && contactList.length > 0) {
       const seen = new Set<string>();
-      for (const rawName of input.expected_members) {
-        const clean = rawName.trim();
+      for (const item of contactList) {
+        const clean = item.name.trim();
         const key = normalizeName(clean);
         if (!clean || !key || seen.has(key)) continue;
         seen.add(key);
@@ -324,6 +370,7 @@ export async function createFund(input: CreateFundInput): Promise<Fund> {
           id: crypto.randomUUID(),
           fund_id: id,
           name: clean,
+          email: item.email ?? null,
           total_debt: 0,
           deleted_at: null,
           created_at,
@@ -383,6 +430,9 @@ export async function getFundBySlug(slug: string): Promise<Fund | null> {
       quick_amount_slots: Array.isArray(f.quick_amount_slots)
         ? f.quick_amount_slots
         : [],
+      sheet_url: f.sheet_url ?? null,
+      sheet_config: f.sheet_config ?? null,
+      sheet_last_synced_at: f.sheet_last_synced_at ?? null,
     };
   }
 
@@ -395,6 +445,47 @@ export async function getFundBySlug(slug: string): Promise<Fund | null> {
         quick_amount_slots: Array.isArray(found.quick_amount_slots)
           ? found.quick_amount_slots
           : [],
+        sheet_url: found.sheet_url ?? null,
+        sheet_config: found.sheet_config ?? null,
+        sheet_last_synced_at: found.sheet_last_synced_at ?? null,
+      }
+    : null;
+}
+
+export async function getFundById(fundId: string): Promise<Fund | null> {
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseAdmin();
+    const { data, error } = await supabase
+      .from("funds")
+      .select("*")
+      .eq("id", fundId)
+      .maybeSingle();
+    if (error || !data) return null;
+    const f = data as Fund;
+    return {
+      ...f,
+      mode: f.mode ?? "fixed",
+      quick_amount_slots: Array.isArray(f.quick_amount_slots)
+        ? f.quick_amount_slots
+        : [],
+      sheet_url: f.sheet_url ?? null,
+      sheet_config: f.sheet_config ?? null,
+      sheet_last_synced_at: f.sheet_last_synced_at ?? null,
+    };
+  }
+
+  const db = await readLocalDb();
+  const found = db.funds.find((f) => f.id === fundId);
+  return found
+    ? {
+        ...found,
+        mode: found.mode ?? "fixed",
+        quick_amount_slots: Array.isArray(found.quick_amount_slots)
+          ? found.quick_amount_slots
+          : [],
+        sheet_url: found.sheet_url ?? null,
+        sheet_config: found.sheet_config ?? null,
+        sheet_last_synced_at: found.sheet_last_synced_at ?? null,
       }
     : null;
 }
@@ -474,6 +565,8 @@ export interface CreateSubmissionInput {
   member_id?: string | null;
   payer_name: string;
   amount_paid: number;
+  payer_note?: string | null;
+  debt_log_ids?: string[];
   proofBuffer: Buffer;
   proofMimeType: string;
   ai_status: AiStatus;
@@ -506,6 +599,9 @@ export async function createSubmission(
       );
     }
 
+    const debtLogIds = Array.isArray(input.debt_log_ids)
+      ? input.debt_log_ids
+      : [];
     const record: Submission = {
       id,
       fund_id: input.fund_id,
@@ -517,6 +613,8 @@ export async function createSubmission(
       ai_note: input.ai_note,
       ai_extracted_amount: input.ai_extracted_amount,
       ai_extracted_recipient: input.ai_extracted_recipient,
+      payer_note: input.payer_note ?? null,
+      debt_log_ids: debtLogIds,
       submitted_after_seconds: input.submitted_after_seconds,
       created_at,
     };
@@ -531,6 +629,15 @@ export async function createSubmission(
       throw new Error(`Không thể lưu lượt nộp: ${error?.message}`);
     }
 
+    if (debtLogIds.length > 0) {
+      await supabase
+        .from("capital_debt_logs")
+        .update({ paid_submission_id: id })
+        .eq("fund_id", input.fund_id)
+        .in("id", debtLogIds)
+        .is("paid_submission_id", null);
+    }
+
     return data as Submission;
   }
 
@@ -542,6 +649,7 @@ export async function createSubmission(
     input.proofBuffer
   );
 
+  const debtLogIds = Array.isArray(input.debt_log_ids) ? input.debt_log_ids : [];
   const record: Submission = {
     id,
     fund_id: input.fund_id,
@@ -553,6 +661,8 @@ export async function createSubmission(
     ai_note: input.ai_note,
     ai_extracted_amount: input.ai_extracted_amount,
     ai_extracted_recipient: input.ai_extracted_recipient,
+    payer_note: input.payer_note ?? null,
+    debt_log_ids: debtLogIds,
     submitted_after_seconds: input.submitted_after_seconds,
     created_at,
   };
@@ -560,6 +670,14 @@ export async function createSubmission(
   return withLocalLock(async () => {
     const db = await readLocalDb();
     db.submissions.push(record);
+    if (debtLogIds.length > 0) {
+      const idSet = new Set(debtLogIds);
+      db.capitalDebtLogs = db.capitalDebtLogs.map((l) =>
+        l.fund_id === input.fund_id && idSet.has(l.id) && !l.paid_submission_id
+          ? { ...l, paid_submission_id: id }
+          : l
+      );
+    }
     await writeLocalDb(db);
     return record;
   });
@@ -630,6 +748,13 @@ export async function deleteSubmission(
       .maybeSingle();
 
     if (error || !data) return null;
+
+    await supabase
+      .from("capital_debt_logs")
+      .update({ paid_submission_id: null })
+      .eq("fund_id", fundId)
+      .eq("paid_submission_id", submissionId);
+
     return data as Submission;
   }
 
@@ -641,6 +766,11 @@ export async function deleteSubmission(
     if (idx === -1) return null;
 
     db.submissions[idx] = { ...db.submissions[idx], deleted_at: now };
+    db.capitalDebtLogs = db.capitalDebtLogs.map((l) =>
+      l.fund_id === fundId && l.paid_submission_id === submissionId
+        ? { ...l, paid_submission_id: null }
+        : l
+    );
     await writeLocalDb(db);
     return db.submissions[idx];
   });
@@ -662,7 +792,16 @@ export async function restoreSubmission(
       .maybeSingle();
 
     if (error || !data) return null;
-    return data as Submission;
+    const restored = data as Submission;
+    if (Array.isArray(restored.debt_log_ids) && restored.debt_log_ids.length > 0) {
+      await supabase
+        .from("capital_debt_logs")
+        .update({ paid_submission_id: restored.id })
+        .eq("fund_id", fundId)
+        .in("id", restored.debt_log_ids)
+        .is("paid_submission_id", null);
+    }
+    return restored;
   }
 
   return withLocalLock(async () => {
@@ -672,9 +811,18 @@ export async function restoreSubmission(
     );
     if (idx === -1) return null;
 
-    db.submissions[idx] = { ...db.submissions[idx], deleted_at: null };
+    const restored = { ...db.submissions[idx], deleted_at: null };
+    db.submissions[idx] = restored;
+    if (Array.isArray(restored.debt_log_ids) && restored.debt_log_ids.length > 0) {
+      const idSet = new Set(restored.debt_log_ids);
+      db.capitalDebtLogs = db.capitalDebtLogs.map((l) =>
+        l.fund_id === fundId && idSet.has(l.id) && !l.paid_submission_id
+          ? { ...l, paid_submission_id: restored.id }
+          : l
+      );
+    }
     await writeLocalDb(db);
-    return db.submissions[idx];
+    return restored;
   });
 }
 
@@ -921,6 +1069,7 @@ export async function listCapitalMembers(
     if (error || !data) return [];
     return (data as CapitalMember[]).map((m) => ({
       ...m,
+      email: m.email ?? null,
       deleted_at: m.deleted_at ?? null,
     }));
   }
@@ -928,7 +1077,11 @@ export async function listCapitalMembers(
   const db = await readLocalDb();
   return db.capitalMembers
     .filter((m) => m.fund_id === fundId && !m.deleted_at)
-    .map((m) => ({ ...m, deleted_at: m.deleted_at ?? null }));
+    .map((m) => ({
+      ...m,
+      email: m.email ?? null,
+      deleted_at: m.deleted_at ?? null,
+    }));
 }
 
 export async function getCapitalMemberById(
@@ -950,6 +1103,7 @@ export async function getCapitalMemberById(
     if (error || !data) return null;
     return {
       ...(data as CapitalMember),
+      email: (data as CapitalMember).email ?? null,
       deleted_at: (data as CapitalMember).deleted_at ?? null,
     };
   }
@@ -961,7 +1115,13 @@ export async function getCapitalMemberById(
       m.id === memberId &&
       (options?.includeDeleted ? true : !m.deleted_at)
   );
-  return found ? { ...found, deleted_at: found.deleted_at ?? null } : null;
+  return found
+    ? {
+        ...found,
+        email: found.email ?? null,
+        deleted_at: found.deleted_at ?? null,
+      }
+    : null;
 }
 
 export async function listCapitalDebtLogs(
@@ -984,6 +1144,8 @@ export async function listCapitalDebtLogs(
     if (error || !data) return [];
     return (data as CapitalDebtLog[]).map((l) => ({
       ...l,
+      sheet_row_key: l.sheet_row_key ?? null,
+      paid_submission_id: l.paid_submission_id ?? null,
       deleted_at: l.deleted_at ?? null,
     }));
   }
@@ -996,78 +1158,121 @@ export async function listCapitalDebtLogs(
         !l.deleted_at &&
         (!memberId || l.member_id === memberId)
     )
+    .map((l) => ({
+      ...l,
+      sheet_row_key: l.sheet_row_key ?? null,
+      paid_submission_id: l.paid_submission_id ?? null,
+    }))
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
     .slice(0, 250);
 }
 
 export async function addCapitalMembers(
   fundId: string,
-  names: string[]
-): Promise<{ added: CapitalMember[]; skipped: string[] }> {
+  entries: Array<string | MemberContactInput>
+): Promise<{ added: CapitalMember[]; skipped: string[]; updatedEmails: number }> {
   const existing = await listCapitalMembers(fundId);
+  const existingByKey = new Map(existing.map((m) => [normalizeName(m.name), m]));
   const seen = new Set(existing.map((m) => normalizeName(m.name)));
   const now = new Date().toISOString();
   const toAdd: CapitalMember[] = [];
   const skipped: string[] = [];
+  const emailUpdates: Array<{ id: string; email: string }> = [];
 
-  for (const rawName of names) {
-    const clean = rawName.trim();
+  for (const rawEntry of entries) {
+    const clean =
+      typeof rawEntry === "string"
+        ? rawEntry.trim()
+        : rawEntry.name.trim();
+    const email =
+      typeof rawEntry === "string" ? null : (rawEntry.email ?? null);
     const key = normalizeName(clean);
     if (!clean || !key) continue;
+
     if (seen.has(key)) {
+      const match = existingByKey.get(key);
+      if (match && !match.email && email) {
+        emailUpdates.push({ id: match.id, email });
+      }
       skipped.push(clean);
       continue;
     }
+
     seen.add(key);
     toAdd.push({
       id: crypto.randomUUID(),
       fund_id: fundId,
       name: clean,
+      email,
       total_debt: 0,
       deleted_at: null,
       created_at: now,
     });
   }
 
-  if (toAdd.length === 0) {
-    return { added: [], skipped };
+  if (toAdd.length === 0 && emailUpdates.length === 0) {
+    return { added: [], skipped, updatedEmails: 0 };
   }
 
   const allNames = [...existing, ...toAdd].map((m) => m.name);
 
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseAdmin();
-    const { data, error } = await supabase
-      .from("capital_members")
-      .insert(toAdd)
-      .select();
-    if (error) {
-      throw new Error(`Không thể thêm người mới: ${error.message}`);
+    let insertedRows: CapitalMember[] = [];
+    if (toAdd.length > 0) {
+      const { data, error } = await supabase
+        .from("capital_members")
+        .insert(toAdd)
+        .select();
+      if (error) {
+        throw new Error(`Không thể thêm người mới: ${error.message}`);
+      }
+      insertedRows = (data ?? toAdd) as CapitalMember[];
+      await supabase
+        .from("funds")
+        .update({
+          expected_members: allNames,
+          target_people: allNames.length,
+        })
+        .eq("id", fundId);
     }
-    await supabase
-      .from("funds")
-      .update({
-        expected_members: allNames,
-        target_people: allNames.length,
-      })
-      .eq("id", fundId);
 
-    return { added: (data ?? toAdd) as CapitalMember[], skipped };
+    for (const upd of emailUpdates) {
+      await supabase
+        .from("capital_members")
+        .update({ email: upd.email })
+        .eq("id", upd.id)
+        .eq("fund_id", fundId);
+    }
+
+    return {
+      added: insertedRows,
+      skipped,
+      updatedEmails: emailUpdates.length,
+    };
   }
 
   return withLocalLock(async () => {
     const db = await readLocalDb();
     db.capitalMembers.push(...toAdd);
-    const fundIdx = db.funds.findIndex((f) => f.id === fundId);
-    if (fundIdx !== -1) {
-      db.funds[fundIdx] = {
-        ...db.funds[fundIdx],
-        expected_members: allNames,
-        target_people: allNames.length,
-      };
+    for (const upd of emailUpdates) {
+      const idx = db.capitalMembers.findIndex((m) => m.id === upd.id);
+      if (idx !== -1) {
+        db.capitalMembers[idx] = { ...db.capitalMembers[idx], email: upd.email };
+      }
+    }
+    if (toAdd.length > 0) {
+      const fundIdx = db.funds.findIndex((f) => f.id === fundId);
+      if (fundIdx !== -1) {
+        db.funds[fundIdx] = {
+          ...db.funds[fundIdx],
+          expected_members: allNames,
+          target_people: allNames.length,
+        };
+      }
     }
     await writeLocalDb(db);
-    return { added: toAdd, skipped };
+    return { added: toAdd, skipped, updatedEmails: emailUpdates.length };
   });
 }
 
@@ -1093,6 +1298,8 @@ export async function adjustCapitalMemberDebt(
     member_id: memberId,
     delta_amount: actualDelta,
     note: cleanNote,
+    sheet_row_key: null,
+    paid_submission_id: null,
     deleted_at: null,
     created_at: new Date().toISOString(),
   };
@@ -1488,13 +1695,357 @@ export function computeCapitalMemberSummaries(
 }
 
 export function toPublicCapitalMember(
-  summary: CapitalMemberSummary
+  summary: CapitalMemberSummary,
+  memberDebtLogs: CapitalDebtLog[] = []
 ): PublicCapitalMember {
+  const unpaid_batches: PublicCapitalDebtBatch[] = memberDebtLogs
+    .filter(
+      (l) =>
+        l.member_id === summary.id &&
+        !l.deleted_at &&
+        l.delta_amount > 0 &&
+        !l.paid_submission_id
+    )
+    .sort((a, b) => a.created_at.localeCompare(b.created_at))
+    .map((l) => ({
+      id: l.id,
+      delta_amount: l.delta_amount,
+      note: l.note,
+      created_at: l.created_at,
+    }));
+
   return {
     id: summary.id,
     name: summary.name,
     total_debt: summary.total_debt,
     paid_amount: summary.paid_amount,
     remaining_debt: summary.remaining_debt,
+    unpaid_batches,
   };
+}
+
+export async function updateCapitalMemberEmail(
+  fundId: string,
+  memberId: string,
+  email: string | null
+): Promise<CapitalMember | null> {
+  const cleanEmail = email?.trim() ? email.trim().toLowerCase() : null;
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseAdmin();
+    const { data, error } = await supabase
+      .from("capital_members")
+      .update({ email: cleanEmail })
+      .eq("fund_id", fundId)
+      .eq("id", memberId)
+      .is("deleted_at", null)
+      .select()
+      .maybeSingle();
+    if (error || !data) return null;
+    return data as CapitalMember;
+  }
+
+  return withLocalLock(async () => {
+    const db = await readLocalDb();
+    const idx = db.capitalMembers.findIndex(
+      (m) => m.fund_id === fundId && m.id === memberId && !m.deleted_at
+    );
+    if (idx === -1) return null;
+    const updated = { ...db.capitalMembers[idx], email: cleanEmail };
+    db.capitalMembers[idx] = updated;
+    await writeLocalDb(db);
+    return updated;
+  });
+}
+
+export async function updateFundSettings(
+  fundId: string,
+  patch: {
+    title?: string;
+    description?: string | null;
+    qrBuffer?: Buffer;
+    qrMimeType?: string;
+    sheet_url?: string | null;
+    sheet_config?: SheetColumnConfig | null;
+  }
+): Promise<Fund | null> {
+  const existing = await getFundById(fundId);
+  if (!existing) return null;
+
+  const updates: Partial<Fund> = {};
+  if (patch.title !== undefined) updates.title = patch.title;
+  if (patch.description !== undefined) updates.description = patch.description;
+  if (patch.sheet_url !== undefined) updates.sheet_url = patch.sheet_url;
+  if (patch.sheet_config !== undefined) updates.sheet_config = patch.sheet_config;
+
+  if (patch.qrBuffer && patch.qrMimeType) {
+    const ext = extFromMime(patch.qrMimeType);
+    const qrFilename = `${existing.slug}-${Date.now()}.${ext}`;
+
+    if (isSupabaseConfigured()) {
+      const supabase = getSupabaseAdmin();
+      const { error: uploadErr } = await supabase.storage
+        .from(QR_BUCKET)
+        .upload(qrFilename, patch.qrBuffer, {
+          contentType: patch.qrMimeType,
+          upsert: false,
+        });
+      if (uploadErr) {
+        throw new Error(`Không thể tải ảnh QR mới: ${uploadErr.message}`);
+      }
+      const oldQr = extractQrObjectPath(existing.qr_image_url);
+      if (oldQr) {
+        await supabase.storage.from(QR_BUCKET).remove([oldQr]).catch(() => undefined);
+      }
+      const { data: pubUrl } = supabase.storage
+        .from(QR_BUCKET)
+        .getPublicUrl(qrFilename);
+      updates.qr_image_url = pubUrl.publicUrl;
+    } else {
+      await ensureLocalDirs();
+      await fs.writeFile(path.join(LOCAL_QR_DIR, qrFilename), patch.qrBuffer);
+      if (existing.qr_image_url.startsWith("/api/uploads/qr/")) {
+        const oldName = path.basename(
+          existing.qr_image_url.split("?")[0] ?? ""
+        );
+        if (oldName) {
+          await fs
+            .unlink(path.join(LOCAL_QR_DIR, oldName))
+            .catch(() => undefined);
+        }
+      }
+      updates.qr_image_url = `/api/uploads/qr/${qrFilename}`;
+    }
+
+    updates.qr_recipient_name = null;
+    updates.qr_account_number = null;
+    updates.qr_bank_name = null;
+  }
+
+  if (Object.keys(updates).length === 0) return existing;
+
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseAdmin();
+    const { data, error } = await supabase
+      .from("funds")
+      .update(updates)
+      .eq("id", fundId)
+      .select()
+      .maybeSingle();
+    if (error || !data) return null;
+    const f = data as Fund;
+    return {
+      ...f,
+      mode: f.mode ?? "fixed",
+      quick_amount_slots: Array.isArray(f.quick_amount_slots)
+        ? f.quick_amount_slots
+        : [],
+      sheet_url: f.sheet_url ?? null,
+      sheet_config: f.sheet_config ?? null,
+      sheet_last_synced_at: f.sheet_last_synced_at ?? null,
+    };
+  }
+
+  return withLocalLock(async () => {
+    const db = await readLocalDb();
+    const idx = db.funds.findIndex((f) => f.id === fundId);
+    if (idx === -1) return null;
+    db.funds[idx] = { ...db.funds[idx], ...updates };
+    await writeLocalDb(db);
+    return db.funds[idx];
+  });
+}
+
+export async function syncFundFromGoogleSheet(fundId: string): Promise<{
+  addedMembers: number;
+  addedBatches: number;
+  updatedEmails: number;
+  syncedAt: string;
+}> {
+  const fund = await getFundById(fundId);
+  if (!fund) {
+    throw new Error("Không tìm thấy đợt thu.");
+  }
+  if (!fund.sheet_url || !fund.sheet_config) {
+    throw new Error("Đợt thu chưa kết nối Google Sheet.");
+  }
+
+  const { rows } = await fetchAndParseGoogleSheet(fund.sheet_url);
+  const extracted = extractRowsWithConfig(rows, fund.sheet_config);
+  const syncedAt = new Date().toISOString();
+
+  // Lấy toàn bộ sheet_row_key đã từng nhập (kể cả đã xóa mềm) để tránh cộng trùng
+  const existingKeys = new Set<string>();
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseAdmin();
+    const { data: keyRows } = await supabase
+      .from("capital_debt_logs")
+      .select("sheet_row_key")
+      .eq("fund_id", fundId)
+      .not("sheet_row_key", "is", null);
+    for (const row of keyRows ?? []) {
+      const k = (row as { sheet_row_key?: string | null }).sheet_row_key;
+      if (k) existingKeys.add(k);
+    }
+  } else {
+    const db = await readLocalDb();
+    for (const log of db.capitalDebtLogs) {
+      if (log.fund_id === fundId && log.sheet_row_key) {
+        existingKeys.add(log.sheet_row_key);
+      }
+    }
+  }
+
+  // Bước 1: Tạo người mới / cập nhật email thiếu
+  const contactMap = new Map<string, MemberContactInput>();
+  for (const item of extracted) {
+    const key = normalizeName(item.name);
+    const prev = contactMap.get(key);
+    if (!prev) {
+      contactMap.set(key, { name: item.name, email: item.email });
+    } else if (!prev.email && item.email) {
+      prev.email = item.email;
+    }
+  }
+
+  const memberSync = await addCapitalMembers(
+    fundId,
+    Array.from(contactMap.values())
+  );
+
+  // Bước 2: Thêm các vận đơn / đợt nợ mới chưa từng sync
+  const activeMembers = await listCapitalMembers(fundId);
+  const memberByKey = new Map(
+    activeMembers.map((m) => [normalizeName(m.name), m])
+  );
+
+  const newLogs: CapitalDebtLog[] = [];
+  const deltaSumByMemberId = new Map<string, number>();
+
+  for (const item of extracted) {
+    if (existingKeys.has(item.sheetRowKey)) continue;
+    existingKeys.add(item.sheetRowKey);
+
+    const member = memberByKey.get(normalizeName(item.name));
+    if (!member) continue;
+
+    newLogs.push({
+      id: crypto.randomUUID(),
+      fund_id: fundId,
+      member_id: member.id,
+      delta_amount: item.amount,
+      note: item.note,
+      sheet_row_key: item.sheetRowKey,
+      paid_submission_id: null,
+      deleted_at: null,
+      created_at: syncedAt,
+    });
+    deltaSumByMemberId.set(
+      member.id,
+      (deltaSumByMemberId.get(member.id) ?? 0) + item.amount
+    );
+  }
+
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseAdmin();
+    if (newLogs.length > 0) {
+      const { error: logErr } = await supabase
+        .from("capital_debt_logs")
+        .insert(newLogs);
+      if (logErr) {
+        throw new Error(`Không thể lưu đợt nợ từ Sheet: ${logErr.message}`);
+      }
+      for (const [memberId, addedDelta] of deltaSumByMemberId.entries()) {
+        const current = activeMembers.find((m) => m.id === memberId);
+        if (!current) continue;
+        await supabase
+          .from("capital_members")
+          .update({ total_debt: current.total_debt + addedDelta })
+          .eq("id", memberId)
+          .eq("fund_id", fundId);
+      }
+    }
+
+    await supabase
+      .from("funds")
+      .update({ sheet_last_synced_at: syncedAt })
+      .eq("id", fundId);
+  } else {
+    await withLocalLock(async () => {
+      const db = await readLocalDb();
+      if (newLogs.length > 0) {
+        db.capitalDebtLogs.push(...newLogs);
+        db.capitalMembers = db.capitalMembers.map((m) => {
+          const addedDelta = deltaSumByMemberId.get(m.id);
+          return addedDelta
+            ? { ...m, total_debt: m.total_debt + addedDelta }
+            : m;
+        });
+      }
+      const fIdx = db.funds.findIndex((f) => f.id === fundId);
+      if (fIdx !== -1) {
+        db.funds[fIdx] = { ...db.funds[fIdx], sheet_last_synced_at: syncedAt };
+      }
+      await writeLocalDb(db);
+    });
+  }
+
+  if (
+    memberSync.added.length > 0 ||
+    newLogs.length > 0 ||
+    memberSync.updatedEmails > 0
+  ) {
+    await appendFundAuditLog({
+      fund_id: fundId,
+      action: "sync_sheet",
+      detail: `Đồng bộ Google Sheet: +${memberSync.added.length} người, +${newLogs.length} đợt nợ`,
+    });
+  }
+
+  return {
+    addedMembers: memberSync.added.length,
+    addedBatches: newLogs.length,
+    updatedEmails: memberSync.updatedEmails,
+    syncedAt,
+  };
+}
+
+export async function syncAllDueGoogleSheets(
+  maxAgeMs = 6 * 3600 * 1000
+): Promise<{ checked: number; synced: number; failed: number }> {
+  let targetFunds: Fund[] = [];
+
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseAdmin();
+    const { data } = await supabase
+      .from("funds")
+      .select("*")
+      .eq("mode", "capital")
+      .not("sheet_url", "is", null);
+    targetFunds = (data ?? []) as Fund[];
+  } else {
+    const db = await readLocalDb();
+    targetFunds = db.funds.filter((f) => f.mode === "capital" && Boolean(f.sheet_url));
+  }
+
+  let synced = 0;
+  let failed = 0;
+  const nowMs = Date.now();
+
+  for (const fund of targetFunds) {
+    if (!fund.sheet_url || !fund.sheet_config) continue;
+    const lastMs = fund.sheet_last_synced_at
+      ? Date.parse(fund.sheet_last_synced_at)
+      : 0;
+    if (maxAgeMs > 0 && lastMs && nowMs - lastMs < maxAgeMs) continue;
+
+    try {
+      await syncFundFromGoogleSheet(fund.id);
+      synced += 1;
+    } catch (err) {
+      failed += 1;
+      console.error(`[syncAllDueGoogleSheets] fund ${fund.slug} error:`, err);
+    }
+  }
+
+  return { checked: targetFunds.length, synced, failed };
 }

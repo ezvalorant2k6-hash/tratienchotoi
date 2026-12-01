@@ -435,23 +435,32 @@ export async function verifyPaymentProof(
 export async function extractMembersFromImage(
   base64Data: string,
   mimeType: string
-): Promise<{ members: string[]; error?: string }> {
+): Promise<{
+  members: string[];
+  contacts: Array<{ name: string; email: string | null }>;
+  error?: string;
+}> {
   if (!hasAnyVisionProvider()) {
     return {
       members: [],
+      contacts: [],
       error: "Chưa cấu hình API key AI để đọc ảnh danh sách.",
     };
   }
 
   try {
-    const parsed = await runVisionJsonWaterfall<{ members?: unknown }>(
+    const parsed = await runVisionJsonWaterfall<{
+      members?: unknown;
+      contacts?: Array<{ name?: unknown; email?: unknown }>;
+    }>(
       [
         "Đây là ảnh chụp danh sách thành viên (bảng Excel/Google Sheets, danh sách lớp, tin nhắn nhóm Zalo, hoặc giấy viết/in tay).",
-        'Hãy trích xuất TẤT CẢ họ và tên thành viên xuất hiện trong ảnh và trả về JSON theo đúng dạng: { "members": ["Tên 1", "Tên 2"] }.',
+        'Hãy trích xuất TẤT CẢ họ và tên thành viên (kèm email/gmail nếu có ở cùng hàng hoặc bên cạnh tên) và trả về JSON theo dạng: { "contacts": [{ "name": "Tên 1", "email": "a@gmail.com" }], "members": ["Tên 1"] }.',
         "Quy tắc bắt buộc:",
-        "- Chỉ lấy TÊN NGƯỜI đầy đủ, giữ nguyên dấu tiếng Việt chính xác.",
-        "- Bỏ qua số thứ tự (1., 02...), tiêu đề cột (STT, Họ và tên, Lớp, Mã SV, Ghi chú...), số điện thoại, ngày tháng, email, ký hiệu đánh dấu.",
-        "- Không bịa thêm tên không có trong ảnh. Nếu ảnh quá mờ không đọc được tên nào, trả về mảng rỗng [].",
+        "- Giữ nguyên dấu tiếng Việt chính xác của TÊN NGƯỜI đầy đủ.",
+        "- Nếu không có email của người đó, đặt email là null.",
+        "- Bỏ qua số thứ tự (1., 02...), tiêu đề cột (STT, Họ và tên, Gmail, Ghi chú...), số điện thoại, ngày tháng, ký hiệu đánh dấu.",
+        "- Không bịa thêm tên hoặc email không có trong ảnh. Nếu ảnh quá mờ không đọc được tên nào, trả về mảng rỗng [].",
       ].join("\n"),
       base64Data,
       mimeType,
@@ -462,29 +471,79 @@ export async function extractMembersFromImage(
             type: "array",
             items: { type: "string" },
           },
+          contacts: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                name: { type: "string" },
+                email: { type: ["string", "null"] },
+              },
+              required: ["name"],
+            },
+          },
         },
-        required: ["members"],
+        required: ["contacts"],
       }
     );
 
-    const rawList = Array.isArray(parsed?.members)
+    const contacts: Array<{ name: string; email: string | null }> = [];
+    const seen = new Set<string>();
+
+    if (Array.isArray(parsed?.contacts)) {
+      for (const item of parsed.contacts) {
+        if (!item || typeof item.name !== "string") continue;
+        const cleanName = item.name.trim().replace(/\s+/g, " ");
+        if (!cleanName) continue;
+        const rawEmail =
+          typeof item.email === "string"
+            ? item.email.trim().toLowerCase()
+            : "";
+        const emailMatch = rawEmail.match(
+          /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/
+        );
+        const key = cleanName.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        contacts.push({
+          name: cleanName,
+          email: emailMatch ? emailMatch[0] : null,
+        });
+      }
+    }
+
+    const fallbackRaw = Array.isArray(parsed?.members)
       ? parsed.members.filter((m): m is string => typeof m === "string")
       : [];
+    const cleanedNames = parseMemberList(
+      (contacts.length > 0
+        ? contacts.map((c) => c.name)
+        : fallbackRaw
+      ).join("\n")
+    );
 
-    const cleaned = parseMemberList(rawList.join("\n"));
-    if (cleaned.length === 0) {
+    if (cleanedNames.length === 0) {
       return {
         members: [],
+        contacts: [],
         error:
           "Không đọc được tên thành viên nào từ ảnh. Hãy thử ảnh rõ nét và cắt gọn phần danh sách hơn.",
       };
     }
 
-    return { members: cleaned };
+    const normalizedContacts = cleanedNames.map((name) => {
+      const matched = contacts.find(
+        (c) => c.name.toLowerCase() === name.toLowerCase()
+      );
+      return { name, email: matched?.email ?? null };
+    });
+
+    return { members: cleanedNames, contacts: normalizedContacts };
   } catch (error) {
     console.error("[ai.extractMembersFromImage] error:", error);
     return {
       members: [],
+      contacts: [],
       error: "AI đang bận hoặc gặp lỗi khi đọc ảnh. Vui lòng thử lại sau giây lát.",
     };
   }

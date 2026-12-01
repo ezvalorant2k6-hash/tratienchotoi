@@ -58,8 +58,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const seenNames = new Set<string>();
-    const mergedMembers: string[] = [];
+    const contactMap = new Map<string, { name: string; email: string | null }>();
     const errors: string[] = [];
 
     for (const file of files) {
@@ -73,23 +72,36 @@ export async function POST(req: NextRequest) {
         continue;
       }
 
-      for (const rawName of result.members) {
-        const clean = rawName.trim().replace(/\s+/g, " ");
+      const items =
+        result.contacts.length > 0
+          ? result.contacts
+          : result.members.map((name) => ({ name, email: null }));
+
+      for (const item of items) {
+        const clean = item.name.trim().replace(/\s+/g, " ");
         const key = normalizeName(clean);
-        if (!clean || !key || seenNames.has(key)) continue;
-        seenNames.add(key);
-        mergedMembers.push(clean);
+        if (!clean || !key) continue;
+        const existing = contactMap.get(key);
+        if (!existing) {
+          contactMap.set(key, { name: clean, email: item.email });
+        } else if (!existing.email && item.email) {
+          existing.email = item.email;
+        }
       }
     }
 
-    if (mergedMembers.length === 0 && errors.length > 0) {
+    const contacts = Array.from(contactMap.values());
+    const members = contacts.map((c) => c.name);
+
+    if (members.length === 0 && errors.length > 0) {
       const firstError = errors[0];
       const status = firstError.includes("API key AI") ? 503 : 422;
       return NextResponse.json({ error: firstError }, { status });
     }
 
     return NextResponse.json({
-      members: mergedMembers,
+      members,
+      contacts,
       processedCount: files.length,
       warnings: errors.length > 0 ? errors : undefined,
     });

@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import Link from "next/link";
 import {
   computeCapitalMemberSummaries,
@@ -7,6 +8,7 @@ import {
   listFundAuditLogs,
   listSubmissionsByFundId,
   purgeExpiredProofsForFund,
+  syncFundFromGoogleSheet,
   toPublicFund,
   toPublicSubmission,
   verifyAdminToken,
@@ -68,6 +70,17 @@ export default async function AdminFundPage({
   }
 
   await purgeExpiredProofsForFund(fund);
+
+  if (fund.mode === "capital" && fund.sheet_url && fund.sheet_config) {
+    const lastMs = fund.sheet_last_synced_at
+      ? Date.parse(fund.sheet_last_synced_at)
+      : 0;
+    if (!lastMs || Date.now() - lastMs >= 6 * 3600 * 1000) {
+      after(async () => {
+        await syncFundFromGoogleSheet(fund.id).catch(() => undefined);
+      });
+    }
+  }
 
   const [submissions, rawCapitalMembers, debtLogs, auditLogs] = await Promise.all([
     listSubmissionsByFundId(fund.id),

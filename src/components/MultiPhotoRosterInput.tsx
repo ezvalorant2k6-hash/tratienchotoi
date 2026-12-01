@@ -5,6 +5,7 @@ import { ImagePlus, Loader2, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 import { compressImageFile } from "@/lib/image-compress";
 import { Button } from "@/components/ui/button";
+import type { MemberContactInput } from "@/types/fund";
 
 interface StagedImage {
   id: string;
@@ -14,7 +15,10 @@ interface StagedImage {
 
 interface MultiPhotoRosterInputProps {
   maxImages?: number;
-  onMembersExtracted: (members: string[]) => void;
+  onMembersExtracted: (
+    members: string[],
+    contacts?: MemberContactInput[]
+  ) => void;
   buttonLabel?: string;
 }
 
@@ -93,6 +97,7 @@ export function MultiPhotoRosterInput({
       });
       const data = (await res.json()) as {
         members?: string[];
+        contacts?: MemberContactInput[];
         error?: string;
         warnings?: string[];
       };
@@ -102,12 +107,15 @@ export function MultiPhotoRosterInput({
       }
 
       const extracted = Array.isArray(data.members) ? data.members : [];
+      const extractedContacts = Array.isArray(data.contacts)
+        ? data.contacts
+        : extracted.map((name) => ({ name, email: null }));
       if (extracted.length === 0) {
         toast.warning("Không tìm thấy tên nào rõ ràng trong ảnh.");
         return;
       }
 
-      onMembersExtracted(extracted);
+      onMembersExtracted(extracted, extractedContacts);
       toast.success(`Đã lọc ${extracted.length} tên từ ${stagedImages.length} ảnh.`);
       if (data.warnings?.length) {
         toast.warning(`Một số ảnh đọc chưa rõ (${data.warnings.length} ảnh).`);

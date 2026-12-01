@@ -10,7 +10,8 @@ import {
   listSubmissionsByFundId,
   verifyAdminToken,
 } from "@/lib/storage";
-import { parseMemberList } from "@/lib/vietnamese";
+import { parseMemberContactsList } from "@/lib/vietnamese";
+import type { MemberContactInput } from "@/types/fund";
 
 export async function POST(
   req: NextRequest,
@@ -45,35 +46,46 @@ export async function POST(
     }
 
     const body = (await req.json()) as {
+      contacts?: MemberContactInput[];
       names?: string[];
       rawNames?: string;
     };
 
-    const parsedNames = Array.isArray(body.names)
-      ? parseMemberList(body.names.join("\n"))
-      : parseMemberList(String(body.rawNames ?? ""));
+    const entries: MemberContactInput[] = Array.isArray(body.contacts)
+      ? body.contacts.filter((c) => c && typeof c.name === "string" && c.name.trim())
+      : Array.isArray(body.names)
+        ? parseMemberContactsList(body.names.join("\n"))
+        : parseMemberContactsList(String(body.rawNames ?? ""));
 
-    if (parsedNames.length === 0) {
+    if (entries.length === 0) {
       return NextResponse.json(
         { error: "Vui lòng nhập ít nhất 1 tên hợp lệ." },
         { status: 400 }
       );
     }
 
-    const { added, skipped } = await addCapitalMembers(fund.id, parsedNames);
+    const { added, skipped, updatedEmails } = await addCapitalMembers(
+      fund.id,
+      entries
+    );
 
-    if (added.length > 0) {
+    if (added.length > 0 || updatedEmails > 0) {
       await appendFundAuditLog({
         fund_id: fund.id,
         action: "add_member",
         target_name:
           added.length === 1
             ? added[0].name
-            : `${added.length} người (${added
-                .slice(0, 3)
-                .map((m) => m.name)
-                .join(", ")}${added.length > 3 ? "..." : ""})`,
-        detail: `Thêm ${added.length} người vào danh sách`,
+            : added.length > 1
+              ? `${added.length} người (${added
+                  .slice(0, 3)
+                  .map((m) => m.name)
+                  .join(", ")}${added.length > 3 ? "..." : ""})`
+              : null,
+        detail:
+          added.length > 0
+            ? `Thêm ${added.length} người vào danh sách`
+            : `Cập nhật Gmail cho ${updatedEmails} người`,
       });
     }
 
@@ -87,6 +99,7 @@ export async function POST(
     return NextResponse.json({
       addedCount: added.length,
       addedIds: added.map((m) => m.id),
+      updatedEmails,
       skipped,
       capitalMembers: computeCapitalMemberSummaries(members, submissions),
       debtLogs,

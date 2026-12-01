@@ -1,10 +1,13 @@
+import { after } from "next/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
   computeCapitalMemberSummaries,
   getFundBySlug,
+  listCapitalDebtLogs,
   listCapitalMembers,
   listSubmissionsByFundId,
+  syncFundFromGoogleSheet,
   toPublicCapitalMember,
   toPublicFund,
   toPublicSubmission,
@@ -13,6 +16,8 @@ import { sortByVietnameseLastName } from "@/lib/vietnamese";
 import { PublicFundClient } from "@/components/PublicFundClient";
 
 export const dynamic = "force-dynamic";
+
+const SIX_HOURS_MS = 6 * 3600 * 1000;
 
 export default async function PublicFundPage({
   params,
@@ -24,8 +29,8 @@ export default async function PublicFundPage({
 
   if (!fund) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-[#070D19] px-4 text-center">
-        <div className="max-w-sm rounded-2xl border border-[#1E2D4A] bg-[#0F172A] p-6 space-y-3 shadow-lg">
+      <div className="flex min-h-dvh flex-col items-center justify-center bg-[#060B16] px-4 text-center">
+        <div className="max-w-sm rounded-2xl border border-slate-700/60 bg-[#0F172A] p-6 space-y-3 shadow-lg">
           <h1 className="text-base font-semibold text-slate-100">
             Không tìm thấy đợt thu tiền
           </h1>
@@ -43,9 +48,21 @@ export default async function PublicFundPage({
     );
   }
 
-  const [submissions, rawCapitalMembers] = await Promise.all([
+  if (fund.mode === "capital" && fund.sheet_url && fund.sheet_config) {
+    const lastMs = fund.sheet_last_synced_at
+      ? Date.parse(fund.sheet_last_synced_at)
+      : 0;
+    if (!lastMs || Date.now() - lastMs >= SIX_HOURS_MS) {
+      after(async () => {
+        await syncFundFromGoogleSheet(fund.id).catch(() => undefined);
+      });
+    }
+  }
+
+  const [submissions, rawCapitalMembers, debtLogs] = await Promise.all([
     listSubmissionsByFundId(fund.id),
     fund.mode === "capital" ? listCapitalMembers(fund.id) : Promise.resolve([]),
+    fund.mode === "capital" ? listCapitalDebtLogs(fund.id) : Promise.resolve([]),
   ]);
   const publicSubmissions = sortByVietnameseLastName(
     submissions.map(toPublicSubmission),
@@ -54,7 +71,11 @@ export default async function PublicFundPage({
   const capitalMembers =
     fund.mode === "capital"
       ? computeCapitalMemberSummaries(rawCapitalMembers, submissions).map(
-          toPublicCapitalMember
+          (summary) =>
+            toPublicCapitalMember(
+              summary,
+              debtLogs.filter((l) => l.member_id === summary.id)
+            )
         )
       : [];
 

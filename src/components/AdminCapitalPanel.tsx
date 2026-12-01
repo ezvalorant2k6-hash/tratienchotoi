@@ -2,11 +2,17 @@
 
 import { Fragment, useMemo, useState } from "react";
 import {
+  Check,
   ChevronDown,
   ChevronRight,
+  Copy,
+  FileSpreadsheet,
   Loader2,
+  Mail,
   Minus,
+  Pencil,
   Plus,
+  RefreshCw,
   RotateCcw,
   Search,
   Trash2,
@@ -16,17 +22,22 @@ import {
 import { toast } from "sonner";
 import { formatDateTimeVN, formatVND, normalizeName } from "@/lib/vietnamese";
 import { Button } from "@/components/ui/button";
+import { GoogleSheetConfigurator } from "@/components/GoogleSheetConfigurator";
 import { ModalDialog } from "@/components/ModalDialog";
 import { MultiPhotoRosterInput } from "@/components/MultiPhotoRosterInput";
 import type {
   CapitalDebtLog,
   CapitalMemberSummary,
   FundAuditLog,
+  MemberContactInput,
+  PublicFund,
+  SheetColumnConfig,
 } from "@/types/fund";
 
 interface AdminCapitalPanelProps {
   slug: string;
   adminToken: string;
+  fund: PublicFund;
   members: CapitalMemberSummary[];
   debtLogs: CapitalDebtLog[];
   quickAmountSlots: number[];
@@ -35,6 +46,7 @@ interface AdminCapitalPanelProps {
     debtLogs: CapitalDebtLog[];
     auditLogs?: FundAuditLog[];
   }) => void;
+  onFundUpdated: (fund: PublicFund) => void;
   onSlotsUpdated: (slots: number[], auditLogs?: FundAuditLog[]) => void;
   onRefreshAll: () => Promise<void>;
 }
@@ -44,10 +56,12 @@ const MAX_CUSTOM_SLOTS = 5;
 export function AdminCapitalPanel({
   slug,
   adminToken,
+  fund,
   members,
   debtLogs,
   quickAmountSlots,
   onUpdated,
+  onFundUpdated,
   onSlotsUpdated,
   onRefreshAll,
 }: AdminCapitalPanelProps) {
@@ -62,6 +76,20 @@ export function AdminCapitalPanel({
   const [adjustAmountInput, setAdjustAmountInput] = useState("");
   const [adjustNote, setAdjustNote] = useState("");
   const [savingAdjust, setSavingAdjust] = useState(false);
+
+  // Sửa Gmail liên hệ trong dropdown
+  const [editingEmailMemberId, setEditingEmailMemberId] = useState<string | null>(
+    null
+  );
+  const [editingEmailValue, setEditingEmailValue] = useState("");
+  const [savingEmail, setSavingEmail] = useState(false);
+
+  // Đồng bộ & Cấu hình Google Sheet
+  const [sheetModalOpen, setSheetModalOpen] = useState(false);
+  const [draftSheetUrl, setDraftSheetUrl] = useState(fund.sheet_url ?? "");
+  const [draftSheetConfig, setDraftSheetConfig] =
+    useState<SheetColumnConfig | null>(fund.sheet_config ?? null);
+  const [syncingSheet, setSyncingSheet] = useState(false);
 
   // Thêm/xóa 5 mốc tiền nhanh
   const [addingSlot, setAddingSlot] = useState(false);
@@ -107,6 +135,109 @@ export function AdminCapitalPanel({
     setAdjustNote("");
     setAddingSlot(false);
     setNewSlotInput("");
+  };
+
+  const handleCopyEmail = async (email: string) => {
+    try {
+      await navigator.clipboard.writeText(email);
+      toast.success(`Đã copy Gmail: ${email}`);
+    } catch {
+      toast.error("Không thể copy tự động.");
+    }
+  };
+
+  const handleSaveEmail = async (memberId: string) => {
+    if (savingEmail) return;
+    setSavingEmail(true);
+    try {
+      const res = await fetch(
+        `/api/funds/${slug}/members/${memberId}?token=${encodeURIComponent(
+          adminToken
+        )}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: editingEmailValue.trim() || null }),
+        }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Không thể cập nhật Gmail.");
+      }
+      onUpdated({
+        members: data.capitalMembers,
+        debtLogs,
+        auditLogs: data.auditLogs,
+      });
+      setEditingEmailMemberId(null);
+      toast.success("Đã cập nhật Gmail liên hệ");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Lỗi cập nhật Gmail.");
+    } finally {
+      setSavingEmail(false);
+    }
+  };
+
+  const handleSyncSheet = async (
+    overrideUrl?: string,
+    overrideConfig?: SheetColumnConfig | null
+  ) => {
+    if (syncingSheet) return;
+    const targetUrl = (overrideUrl ?? fund.sheet_url ?? "").trim();
+    const targetConfig = overrideConfig ?? fund.sheet_config;
+
+    if (!targetUrl || !targetConfig) {
+      setDraftSheetUrl(fund.sheet_url ?? "");
+      setDraftSheetConfig(fund.sheet_config ?? null);
+      setSheetModalOpen(true);
+      return;
+    }
+
+    setSyncingSheet(true);
+    try {
+      const res = await fetch(
+        `/api/funds/${slug}/sheet-sync?token=${encodeURIComponent(adminToken)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(
+            overrideUrl && overrideConfig
+              ? { sheetUrl: targetUrl, sheetConfig: targetConfig }
+              : {}
+          ),
+        }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Không thể đồng bộ Google Sheet.");
+      }
+      if (data.fund) {
+        onFundUpdated(data.fund);
+      }
+      onUpdated({
+        members: data.capitalMembers,
+        debtLogs: data.debtLogs,
+        auditLogs: data.auditLogs,
+      });
+      const r = data.syncResult as {
+        addedMembers: number;
+        addedBatches: number;
+      };
+      setSheetModalOpen(false);
+      if (r.addedMembers === 0 && r.addedBatches === 0) {
+        toast.info("Sheet chưa có vận đơn mới nào.");
+      } else {
+        toast.success(
+          `Đã đồng bộ: +${r.addedMembers} người, +${r.addedBatches} đợt nợ`
+        );
+      }
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Lỗi khi đồng bộ Google Sheet."
+      );
+    } finally {
+      setSyncingSheet(false);
+    }
   };
 
   const saveQuickSlots = async (nextSlots: number[]) => {
@@ -342,6 +473,8 @@ export function AdminCapitalPanel({
                 }
               : undefined,
         });
+      } else if (data.updatedEmails > 0) {
+        toast.success(`Đã cập nhật Gmail cho ${data.updatedEmails} người.`);
       } else {
         toast.info("Các tên này đã có trong danh sách.");
       }
@@ -403,83 +536,227 @@ export function AdminCapitalPanel({
   const renderMemberDropdownContent = (
     member: CapitalMemberSummary,
     memberLogs: CapitalDebtLog[]
-  ) => (
-    <div className="rounded-xl border border-slate-800 bg-[#091020] p-3 text-xs space-y-2">
-      <div className="flex items-center justify-between text-[11px] font-medium text-slate-400">
-        <span>Chi tiết các đợt cộng / trừ nợ ({memberLogs.length})</span>
-        <span className="tabular-nums text-slate-300">
-          Tổng vốn: {formatVND(member.total_debt)}
-        </span>
-      </div>
+  ) => {
+    const isEditingEmail = editingEmailMemberId === member.id;
 
-      {memberLogs.length === 0 ? (
-        <p className="text-slate-500">Chưa có đợt ghi nợ nào cho người này.</p>
-      ) : (
-        <ul className="space-y-1.5">
-          {memberLogs.map((log) => (
-            <li
-              key={log.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800/80 bg-[#0F172A] px-3 py-2"
-            >
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className={`font-semibold tabular-nums ${
-                      log.delta_amount > 0
-                        ? "text-amber-300"
-                        : "text-emerald-300"
-                    }`}
-                  >
-                    {log.delta_amount > 0 ? "+" : ""}
-                    {formatVND(log.delta_amount)}
-                  </span>
-                  <span className="text-slate-200">
-                    {log.note || (log.delta_amount > 0 ? "Ghi nợ" : "Giảm nợ")}
-                  </span>
-                </div>
-                <div className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
-                  {formatDateTimeVN(log.created_at)}
-                </div>
+    return (
+      <div className="rounded-xl border border-slate-800 bg-[#091020] p-3 text-xs space-y-3">
+        {/* Gmail liên hệ + Copy nhanh */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800/80 bg-[#0F172A] px-3 py-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <Mail className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+            {isEditingEmail ? (
+              <div className="flex flex-1 flex-wrap items-center gap-1.5">
+                <input
+                  type="email"
+                  value={editingEmailValue}
+                  onChange={(e) => setEditingEmailValue(e.target.value)}
+                  placeholder="ten@gmail.com"
+                  className="min-h-[32px] min-w-[180px] flex-1 rounded-lg border border-sky-400/50 bg-[#060B16] px-2.5 py-1 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={savingEmail}
+                  onClick={() => void handleSaveEmail(member.id)}
+                  className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-sky-500 px-2.5 py-1 text-[11px] font-semibold text-slate-950 hover:bg-sky-400 cursor-pointer"
+                >
+                  <Check className="h-3 w-3" />
+                  <span>Lưu</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={savingEmail}
+                  onClick={() => setEditingEmailMemberId(null)}
+                  className="min-h-[32px] rounded-lg border border-slate-700 px-2.5 py-1 text-[11px] text-slate-300 cursor-pointer"
+                >
+                  Hủy
+                </button>
               </div>
+            ) : member.email ? (
+              <span className="truncate font-medium text-slate-100">
+                {member.email}
+              </span>
+            ) : (
+              <span className="text-slate-500">Chưa có Gmail liên hệ</span>
+            )}
+          </div>
 
+          {!isEditingEmail && (
+            <div className="flex shrink-0 items-center gap-1.5">
+              {member.email && (
+                <button
+                  type="button"
+                  onClick={() => void handleCopyEmail(member.email!)}
+                  className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-slate-700 bg-[#091020] px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-sky-400/50 hover:text-sky-300 cursor-pointer"
+                >
+                  <Copy className="h-3 w-3" />
+                  <span>Copy Gmail</span>
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => void handleUndoDebt(member.id, log.id)}
-                className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-slate-700 bg-[#091020] px-2.5 py-1 text-[11px] font-medium text-slate-300 transition hover:border-sky-400/50 hover:text-sky-300 cursor-pointer"
+                onClick={() => {
+                  setEditingEmailMemberId(member.id);
+                  setEditingEmailValue(member.email ?? "");
+                }}
+                className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-slate-700 bg-[#091020] px-2.5 py-1 text-[11px] font-medium text-slate-300 hover:border-slate-500 cursor-pointer"
               >
-                <RotateCcw className="h-3 w-3" />
-                <span>Hoàn tác</span>
+                <Pencil className="h-3 w-3" />
+                <span>{member.email ? "Sửa" : "Thêm Gmail"}</span>
               </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center justify-between text-[11px] font-medium text-slate-400">
+          <span>Chi tiết các đợt cộng / trừ nợ ({memberLogs.length})</span>
+          <span className="tabular-nums text-slate-300">
+            Tổng vốn: {formatVND(member.total_debt)}
+          </span>
+        </div>
+
+        {memberLogs.length === 0 ? (
+          <p className="text-slate-500">Chưa có đợt ghi nợ nào cho người này.</p>
+        ) : (
+          <ul className="space-y-1.5">
+            {memberLogs.map((log) => (
+              <li
+                key={log.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800/80 bg-[#0F172A] px-3 py-2"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`font-semibold tabular-nums ${
+                        log.delta_amount > 0
+                          ? "text-amber-300"
+                          : "text-emerald-300"
+                      }`}
+                    >
+                      {log.delta_amount > 0 ? "+" : ""}
+                      {formatVND(log.delta_amount)}
+                    </span>
+                    <span className="text-slate-200">
+                      {log.note || (log.delta_amount > 0 ? "Ghi nợ" : "Giảm nợ")}
+                    </span>
+                    {log.delta_amount > 0 && (
+                      <span
+                        className={`rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${
+                          log.paid_submission_id
+                            ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-300"
+                            : "border-amber-500/30 bg-amber-500/10 text-amber-300"
+                        }`}
+                      >
+                        {log.paid_submission_id ? "Đã trả" : "Chưa trả"}
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
+                    {formatDateTimeVN(log.created_at)}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => void handleUndoDebt(member.id, log.id)}
+                  className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-slate-700 bg-[#091020] px-2.5 py-1 text-[11px] font-medium text-slate-300 transition hover:border-sky-400/50 hover:text-sky-300 cursor-pointer"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  <span>Hoàn tác</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    );
+  };
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-slate-700/60 bg-[#0F172A]/95 shadow-xl shadow-black/30">
+    <section className="overflow-hidden rounded-2xl border border-slate-700/60 bg-[#0F172A]/95 shadow-xl shadow-black/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-4 py-3.5">
         <div>
           <h2 className="text-sm font-semibold text-slate-50">
             Công nợ từng người ({members.length})
           </h2>
           <p className="text-[11px] text-slate-400">
-            Bấm vào tên để xem chi tiết từng đợt nợ và ghi chú
+            Bấm vào tên để xem Gmail, từng đợt nợ và trạng thái thanh toán
           </p>
         </div>
 
-        <Button
-          type="button"
-          variant="default"
-          size="sm"
-          onClick={() => setAddOpen(true)}
-          className="min-h-[38px]"
-        >
-          <UserPlus className="h-3.5 w-3.5" />
-          <span>Thêm người mới</span>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {fund.sheet_url ? (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={syncingSheet}
+                onClick={() => void handleSyncSheet()}
+                className="min-h-[38px] border-emerald-500/35 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${syncingSheet ? "animate-spin" : ""}`}
+                />
+                <span>Đồng bộ Sheet</span>
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setDraftSheetUrl(fund.sheet_url ?? "");
+                  setDraftSheetConfig(fund.sheet_config ?? null);
+                  setSheetModalOpen(true);
+                }}
+                className="min-h-[38px]"
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-400" />
+                <span>Cấu hình Sheet</span>
+              </Button>
+            </>
+          ) : (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setDraftSheetUrl("");
+                setDraftSheetConfig(null);
+                setSheetModalOpen(true);
+              }}
+              className="min-h-[38px] border-emerald-500/35 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5" />
+              <span>Kết nối Google Sheet</span>
+            </Button>
+          )}
+
+          <Button
+            type="button"
+            variant="default"
+            size="sm"
+            onClick={() => setAddOpen(true)}
+            className="min-h-[38px]"
+          >
+            <UserPlus className="h-3.5 w-3.5" />
+            <span>Thêm người mới</span>
+          </Button>
+        </div>
       </div>
+
+      {fund.sheet_url && fund.sheet_last_synced_at && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-emerald-500/5 px-4 py-2 text-[11px] text-slate-400">
+          <span className="inline-flex items-center gap-1.5 text-emerald-300">
+            <FileSpreadsheet className="h-3.5 w-3.5" />
+            <span>
+              Đã kết nối Google Sheet · Đồng bộ gần nhất:{" "}
+              {formatDateTimeVN(fund.sheet_last_synced_at)}
+            </span>
+          </span>
+          <span>Tự động cập nhật mỗi 6 tiếng</span>
+        </div>
+      )}
 
       {/* Bộ lọc nhanh */}
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 bg-[#091020]/70 px-4 py-2.5">
@@ -509,7 +786,7 @@ export function AdminCapitalPanel({
       {filteredMembers.length === 0 ? (
         <div className="px-4 py-8 text-center text-sm text-slate-400">
           {members.length === 0
-            ? "Chưa có ai trong danh sách. Bấm 'Thêm người mới' để bắt đầu."
+            ? "Chưa có ai trong danh sách. Kết nối Google Sheet hoặc bấm 'Thêm người mới'."
             : "Không có ai khớp với từ khóa hoặc bộ lọc."}
         </div>
       ) : (
@@ -913,14 +1190,14 @@ export function AdminCapitalPanel({
 
             <div>
               <label className="block text-xs font-medium text-slate-300">
-                Ghi chú (tùy chọn)
+                Ghi chú / Mã vận đơn (tùy chọn)
               </label>
               <input
                 type="text"
                 maxLength={120}
                 value={adjustNote}
                 onChange={(e) => setAdjustNote(e.target.value)}
-                placeholder="VD: Lô hàng 30/11"
+                placeholder="VD: VĐ105 - Lô hàng 01/12"
                 className="mt-1.5 block min-h-[42px] w-full rounded-xl border border-slate-700 bg-[#091020] px-3.5 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
               />
             </div>
@@ -962,25 +1239,31 @@ export function AdminCapitalPanel({
           <MultiPhotoRosterInput
             maxImages={5}
             buttonLabel="Quét ảnh danh sách (AI)"
-            onMembersExtracted={(names) => {
+            onMembersExtracted={(names, contacts?: MemberContactInput[]) => {
+              const incoming =
+                contacts && contacts.length > 0
+                  ? contacts.map((c) =>
+                      c.email ? `${c.name} - ${c.email}` : c.name
+                    )
+                  : names;
               const existing = newNamesRaw
                 .split(/\r?\n/)
                 .map((s) => s.trim())
                 .filter(Boolean);
-              const merged = Array.from(new Set([...existing, ...names]));
+              const merged = Array.from(new Set([...existing, ...incoming]));
               setNewNamesRaw(merged.join("\n"));
             }}
           />
 
           <div>
             <label className="block text-xs font-medium text-slate-300">
-              Danh sách tên (mỗi người 1 dòng)
+              Danh sách tên &amp; Gmail (mỗi người 1 dòng)
             </label>
             <textarea
               rows={5}
               value={newNamesRaw}
               onChange={(e) => setNewNamesRaw(e.target.value)}
-              placeholder={"Nguyễn Văn An\nTrần Thị Bình"}
+              placeholder={"Nguyễn Văn An - an@gmail.com\nTrần Thị Bình"}
               className="mt-1.5 block w-full rounded-xl border border-slate-700 bg-[#091020] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
             />
           </div>
@@ -1009,6 +1292,56 @@ export function AdminCapitalPanel({
             </Button>
           </div>
         </form>
+      </ModalDialog>
+
+      {/* Modal Cấu hình Google Sheet */}
+      <ModalDialog
+        open={sheetModalOpen}
+        onClose={() => {
+          if (!syncingSheet) setSheetModalOpen(false);
+        }}
+        title="Cấu hình & Đồng bộ Google Sheet"
+        maxWidthClass="max-w-xl"
+      >
+        <div className="space-y-4">
+          <GoogleSheetConfigurator
+            initialUrl={draftSheetUrl}
+            initialConfig={draftSheetConfig}
+            onChange={({ sheetUrl, sheetConfig }) => {
+              setDraftSheetUrl(sheetUrl);
+              setDraftSheetConfig(sheetConfig);
+            }}
+          />
+
+          <div className="flex items-center justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={syncingSheet}
+              onClick={() => setSheetModalOpen(false)}
+            >
+              Đóng
+            </Button>
+            <Button
+              type="button"
+              variant="emerald"
+              disabled={syncingSheet || !draftSheetUrl.trim() || !draftSheetConfig}
+              onClick={() => void handleSyncSheet(draftSheetUrl, draftSheetConfig)}
+            >
+              {syncingSheet ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span>Đang đồng bộ...</span>
+                </>
+              ) : (
+                <>
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  <span>Lưu &amp; Đồng bộ ngay</span>
+                </>
+              )}
+            </Button>
+          </div>
+        </div>
       </ModalDialog>
     </section>
   );

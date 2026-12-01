@@ -1,10 +1,13 @@
 import { after, NextRequest, NextResponse } from "next/server";
 import { isAiVerificationEnabled, verifyPaymentProof } from "@/lib/gemini";
 import {
+  computeCapitalMemberSummaries,
   createSubmission,
   getCapitalMemberById,
   getFundBySlug,
   getSubmissionById,
+  listCapitalDebtLogs,
+  listSubmissionsByFundId,
   toPublicSubmission,
   updateSubmission,
 } from "@/lib/storage";
@@ -38,11 +41,17 @@ export async function POST(
       .replace(/\s+/g, " ");
     const memberIdRaw = String(formData.get("memberId") ?? "").trim();
     const amountPaidRaw = Number(formData.get("amountPaid"));
+    const payerNoteRaw = String(formData.get("payerNote") ?? "")
+      .trim()
+      .slice(0, 200);
+    const debtLogIdsRaw = String(formData.get("debtLogIds") ?? "").trim();
     const proofFile = formData.get("proofFile");
 
     let canonicalMemberId: string | null = null;
     let canonicalPayerName = payerName;
     let expectedAmount = fund.amount_per_person;
+    let selectedDebtLogIds: string[] = [];
+    let finalPayerNote: string | null = payerNoteRaw || null;
 
     if (fund.mode === "capital") {
       if (!memberIdRaw) {
@@ -60,20 +69,86 @@ export async function POST(
         );
       }
 
-      if (
-        !Number.isFinite(amountPaidRaw) ||
-        amountPaidRaw < 1000 ||
-        amountPaidRaw > 1_000_000_000
-      ) {
+      const [memberDebtLogs, existingSubs] = await Promise.all([
+        listCapitalDebtLogs(fund.id, member.id),
+        listSubmissionsByFundId(fund.id),
+      ]);
+      const summary = computeCapitalMemberSummaries([member], existingSubs)[0];
+      if (!summary || summary.remaining_debt <= 0) {
         return NextResponse.json(
-          { error: "Số tiền bạn trả phải từ 1.000đ trở lên." },
+          { error: "Bạn đã hoàn thành toàn bộ công nợ hiện tại." },
           { status: 400 }
         );
       }
 
+      let requestedIds: string[] = [];
+      if (debtLogIdsRaw) {
+        try {
+          const parsed = JSON.parse(debtLogIdsRaw);
+          if (Array.isArray(parsed)) {
+            requestedIds = parsed.filter(
+              (id): id is string => typeof id === "string" && id.trim().length > 0
+            );
+          }
+        } catch {
+          return NextResponse.json(
+            { error: "Danh sách đợt thanh toán không hợp lệ." },
+            { status: 400 }
+          );
+        }
+      }
+
+      if (requestedIds.length > 0) {
+        const idSet = new Set(requestedIds);
+        const selectedBatches = memberDebtLogs.filter(
+          (l) =>
+            idSet.has(l.id) &&
+            !l.deleted_at &&
+            l.delta_amount > 0 &&
+            !l.paid_submission_id
+        );
+        if (selectedBatches.length === 0) {
+          return NextResponse.json(
+            { error: "Các đợt nợ vừa chọn đã được thanh toán hoặc không hợp lệ." },
+            { status: 400 }
+          );
+        }
+
+        const selectedSum = selectedBatches.reduce(
+          (acc, l) => acc + l.delta_amount,
+          0
+        );
+        selectedDebtLogIds = selectedBatches.map((b) => b.id);
+        expectedAmount = Math.max(
+          1000,
+          Math.min(summary.remaining_debt, selectedSum)
+        );
+
+        const batchLabels = selectedBatches
+          .map((b) => b.note?.trim())
+          .filter((n): n is string => Boolean(n));
+        if (batchLabels.length > 0) {
+          const prefix = `[${batchLabels.join(", ")}]`;
+          finalPayerNote = payerNoteRaw
+            ? `${prefix} ${payerNoteRaw}`.slice(0, 220)
+            : prefix.slice(0, 220);
+        }
+      } else {
+        const fallbackAmt =
+          Number.isFinite(amountPaidRaw) && amountPaidRaw >= 1000
+            ? Math.min(summary.remaining_debt, Math.round(amountPaidRaw))
+            : summary.remaining_debt;
+        if (fallbackAmt < 1000) {
+          return NextResponse.json(
+            { error: "Số tiền thanh toán không hợp lệ." },
+            { status: 400 }
+          );
+        }
+        expectedAmount = fallbackAmt;
+      }
+
       canonicalMemberId = member.id;
       canonicalPayerName = member.name;
-      expectedAmount = Math.round(amountPaidRaw);
     } else if (!payerName || payerName.length > 100) {
       return NextResponse.json(
         { error: "Vui lòng nhập họ tên hợp lệ (tối đa 100 ký tự)." },
@@ -123,6 +198,8 @@ export async function POST(
       member_id: canonicalMemberId,
       payer_name: canonicalPayerName,
       amount_paid: expectedAmount,
+      payer_note: finalPayerNote,
+      debt_log_ids: selectedDebtLogIds,
       proofBuffer,
       proofMimeType: mimeType,
       ai_status: aiEnabled ? "pending" : "verified",
@@ -133,6 +210,8 @@ export async function POST(
     });
 
     if (aiEnabled) {
+      const keepExactSelectedAmount =
+        fund.mode === "capital" && selectedDebtLogIds.length > 0;
       after(async () => {
         try {
           const [latestFund, latestSubmission] = await Promise.all([
@@ -162,8 +241,9 @@ export async function POST(
             return;
           }
 
-          const amountPaid =
-            verification.extractedAmount && verification.extractedAmount > 0
+          const amountPaid = keepExactSelectedAmount
+            ? expectedAmount
+            : verification.extractedAmount && verification.extractedAmount > 0
               ? verification.extractedAmount
               : expectedAmount;
 

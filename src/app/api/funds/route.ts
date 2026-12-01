@@ -2,10 +2,12 @@ import { after, NextRequest, NextResponse } from "next/server";
 import { extractQrMetadata, isAiVerificationEnabled } from "@/lib/gemini";
 import {
   createFund,
+  syncFundFromGoogleSheet,
   toPublicFund,
   updateFundQrMetadata,
 } from "@/lib/storage";
-import { parseMemberList } from "@/lib/vietnamese";
+import { parseMemberContactsList, parseMemberList } from "@/lib/vietnamese";
+import type { MemberContactInput, SheetColumnConfig } from "@/types/fund";
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const ALLOWED_MIME = new Set([
@@ -27,6 +29,9 @@ export async function POST(req: NextRequest) {
     const amountRaw = Number(formData.get("amountPerPerson"));
     const targetPeopleRaw = Number(formData.get("targetPeople"));
     const expectedMembersRaw = String(formData.get("expectedMembers") ?? "");
+    const memberContactsRaw = String(formData.get("memberContacts") ?? "");
+    const sheetUrlRaw = String(formData.get("sheetUrl") ?? "").trim();
+    const sheetConfigRaw = String(formData.get("sheetConfig") ?? "").trim();
     const qrFile = formData.get("qrFile");
 
     if (!title || title.length > 140) {
@@ -36,7 +41,40 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const expectedMembers = parseMemberList(expectedMembersRaw);
+    let memberContacts: MemberContactInput[] = [];
+    if (memberContactsRaw) {
+      try {
+        const parsed = JSON.parse(memberContactsRaw);
+        if (Array.isArray(parsed)) {
+          memberContacts = parsed.filter(
+            (c): c is MemberContactInput =>
+              Boolean(c && typeof c.name === "string" && c.name.trim())
+          );
+        }
+      } catch {
+        // Fallback to text parsing below
+      }
+    }
+    if (memberContacts.length === 0 && expectedMembersRaw.trim()) {
+      memberContacts = parseMemberContactsList(expectedMembersRaw);
+    }
+
+    const expectedMembers =
+      memberContacts.length > 0
+        ? memberContacts.map((c) => c.name)
+        : parseMemberList(expectedMembersRaw);
+
+    let sheetConfig: SheetColumnConfig | null = null;
+    if (mode === "capital" && sheetUrlRaw && sheetConfigRaw) {
+      try {
+        sheetConfig = JSON.parse(sheetConfigRaw) as SheetColumnConfig;
+      } catch {
+        return NextResponse.json(
+          { error: "Cấu hình cột Google Sheet không hợp lệ." },
+          { status: 400 }
+        );
+      }
+    }
 
     if (mode === "fixed") {
       if (!Number.isFinite(amountRaw) || amountRaw < 1000) {
@@ -84,7 +122,7 @@ export async function POST(req: NextRequest) {
     const qrBuffer = Buffer.from(arrayBuffer);
     const qrBase64 = qrBuffer.toString("base64");
 
-    const fund = await createFund({
+    let fund = await createFund({
       title,
       description: descriptionRaw || null,
       mode,
@@ -92,12 +130,34 @@ export async function POST(req: NextRequest) {
       target_people:
         mode === "capital" ? expectedMembers.length : Math.round(targetPeopleRaw),
       expected_members: expectedMembers,
+      memberContacts,
+      sheet_url: mode === "capital" && sheetUrlRaw ? sheetUrlRaw : null,
+      sheet_config: mode === "capital" && sheetConfig ? sheetConfig : null,
       qrBuffer,
       qrMimeType: mimeType,
       qr_recipient_name: null,
       qr_account_number: null,
       qr_bank_name: null,
     });
+
+    if (mode === "capital" && fund.sheet_url && fund.sheet_config) {
+      try {
+        await syncFundFromGoogleSheet(fund.id);
+        const { getFundById } = await import("@/lib/storage");
+        const refreshed = await getFundById(fund.id);
+        if (refreshed) fund = refreshed;
+      } catch (err) {
+        return NextResponse.json(
+          {
+            error:
+              err instanceof Error
+                ? err.message
+                : "Không thể đồng bộ Google Sheet vừa dán.",
+          },
+          { status: 422 }
+        );
+      }
+    }
 
     if (isAiVerificationEnabled()) {
       after(async () => {

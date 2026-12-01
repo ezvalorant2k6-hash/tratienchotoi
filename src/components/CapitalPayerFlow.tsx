@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { compressImageFile } from "@/lib/image-compress";
-import { formatVND, normalizeName } from "@/lib/vietnamese";
+import { formatDateTimeVN, formatVND, normalizeName } from "@/lib/vietnamese";
 import { Button } from "@/components/ui/button";
 import { NumberTicker } from "@/components/magic/NumberTicker";
 import type { PublicCapitalMember, PublicSubmission } from "@/types/fund";
@@ -37,7 +37,8 @@ export function CapitalPayerFlow({
   const [direction, setDirection] = useState<1 | -1>(1);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
-  const [amountInput, setAmountInput] = useState("");
+  const [selectedBatchIds, setSelectedBatchIds] = useState<string[]>([]);
+  const [payerNote, setPayerNote] = useState("");
 
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [proofPreview, setProofPreview] = useState<string | null>(null);
@@ -50,7 +51,7 @@ export function CapitalPayerFlow({
   const [paidFromMemberDebt, setPaidFromMemberDebt] = useState<number>(0);
 
   const searchInputId = useId();
-  const amountInputId = useId();
+  const noteInputId = useId();
   const proofInputId = useId();
   const proofInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -60,7 +61,7 @@ export function CapitalPayerFlow({
     };
   }, [proofPreview]);
 
-  // Chỉ hiện những CTV đang còn nợ > 0 ở danh sách công khai
+  // Chỉ hiện những người đang còn nợ > 0 ở danh sách công khai
   const indebtedMembers = useMemo(
     () => capitalMembers.filter((m) => m.remaining_debt > 0),
     [capitalMembers]
@@ -77,17 +78,39 @@ export function CapitalPayerFlow({
     [capitalMembers, selectedMemberId]
   );
 
-  const numericAmount = Math.max(
-    0,
-    Number(amountInput.replace(/[^\d]/g, "")) || 0
+  const unpaidBatches = useMemo(
+    () => selectedMember?.unpaid_batches ?? [],
+    [selectedMember]
   );
+
+  const amountToPay = useMemo(() => {
+    if (!selectedMember) return 0;
+    if (unpaidBatches.length === 0) {
+      return selectedMember.remaining_debt;
+    }
+    const idSet = new Set(selectedBatchIds);
+    const sum = unpaidBatches
+      .filter((b) => idSet.has(b.id))
+      .reduce((acc, b) => acc + b.delta_amount, 0);
+    return Math.min(selectedMember.remaining_debt, sum);
+  }, [selectedMember, unpaidBatches, selectedBatchIds]);
 
   const handleSelectMember = (member: PublicCapitalMember) => {
     setSelectedMemberId(member.id);
-    setAmountInput(String(member.remaining_debt));
+    setSelectedBatchIds(member.unpaid_batches.map((b) => b.id));
+    setPayerNote("");
     setError(null);
     setDirection(1);
     setStep(2);
+  };
+
+  const toggleBatch = (batchId: string) => {
+    setSelectedBatchIds((prev) =>
+      prev.includes(batchId)
+        ? prev.filter((id) => id !== batchId)
+        : [...prev, batchId]
+    );
+    if (error) setError(null);
   };
 
   const selectProofFile = (file: File | null) => {
@@ -109,6 +132,8 @@ export function CapitalPayerFlow({
   useEffect(() => {
     if (step !== 2) return;
     const handlePaste = (e: ClipboardEvent) => {
+      const activeTag = document.activeElement?.tagName.toLowerCase();
+      if (activeTag === "input" || activeTag === "textarea") return;
       const items = e.clipboardData?.items;
       if (!items) return;
       for (const item of items) {
@@ -148,8 +173,12 @@ export function CapitalPayerFlow({
     e.preventDefault();
     if (submitting || !selectedMember) return;
 
-    if (numericAmount < 1000) {
-      setError("Số tiền chuyển trả phải từ 1.000đ trở lên.");
+    if (unpaidBatches.length > 0 && selectedBatchIds.length === 0) {
+      setError("Vui lòng tích chọn ít nhất 1 đợt / mã vận đơn cần trả.");
+      return;
+    }
+    if (amountToPay < 1000) {
+      setError("Số tiền thanh toán chưa hợp lệ.");
       return;
     }
     if (!proofFile) {
@@ -169,7 +198,13 @@ export function CapitalPayerFlow({
       const formData = new FormData();
       formData.append("memberId", selectedMember.id);
       formData.append("payerName", selectedMember.name);
-      formData.append("amountPaid", String(numericAmount));
+      formData.append("amountPaid", String(amountToPay));
+      if (unpaidBatches.length > 0) {
+        formData.append("debtLogIds", JSON.stringify(selectedBatchIds));
+      }
+      if (payerNote.trim()) {
+        formData.append("payerNote", payerNote.trim());
+      }
       formData.append("proofFile", compressed);
 
       const res = await fetch(`/api/funds/${slug}/submissions`, {
@@ -200,7 +235,8 @@ export function CapitalPayerFlow({
   const handleReset = () => {
     setDirection(-1);
     setSelectedMemberId(null);
-    setAmountInput("");
+    setSelectedBatchIds([]);
+    setPayerNote("");
     setSearchQuery("");
     if (proofPreview) URL.revokeObjectURL(proofPreview);
     setProofFile(null);
@@ -219,13 +255,13 @@ export function CapitalPayerFlow({
   return (
     <section
       aria-label="Thanh toán công nợ"
-      className="rounded-2xl border border-slate-700/60 bg-[#0F172A]/95 p-5 shadow-xl shadow-black/30"
+      className="rounded-2xl border border-slate-700/60 bg-[#0F172A]/95 p-5 shadow-xl shadow-black/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
     >
       <nav aria-label="Các bước thanh toán" className="mb-5">
         <ol className="flex items-center gap-2 text-xs text-slate-400">
           {[
             { num: 1, label: "Chọn tên" },
-            { num: 2, label: "Nhập tiền & Bill" },
+            { num: 2, label: "Chọn đợt & Bill" },
             { num: 3, label: "Hoàn tất" },
           ].map((item, idx) => (
             <li key={item.num} className="flex items-center gap-2">
@@ -361,75 +397,104 @@ export function CapitalPayerFlow({
             </div>
 
             <div className="rounded-xl border border-sky-400/30 bg-sky-500/10 p-4">
-              <div className="text-xs font-medium text-sky-300">
-                Công nợ còn lại của bạn
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <span className="text-xs font-medium text-sky-300">
+                  Số tiền cần chuyển đợt này
+                </span>
+                <span className="text-[11px] text-slate-300 tabular-nums">
+                  Tổng còn nợ: {formatVND(selectedMember.remaining_debt)}
+                </span>
               </div>
               <div className="mt-1 text-2xl font-bold text-white">
-                <NumberTicker
-                  value={selectedMember.remaining_debt}
-                  formatValue={formatVND}
-                />
+                <NumberTicker value={amountToPay} formatValue={formatVND} />
               </div>
-              {selectedMember.paid_amount > 0 && (
-                <div className="mt-1 text-xs text-slate-300 tabular-nums">
-                  Tổng vốn {formatVND(selectedMember.total_debt)} · Đã trả{" "}
-                  {formatVND(selectedMember.paid_amount)}
-                </div>
-              )}
             </div>
 
-            <div>
-              <label
-                htmlFor={amountInputId}
-                className="block text-sm font-medium text-slate-200"
-              >
-                Số tiền chuyển đợt này (VND){" "}
-                <span className="text-rose-400">*</span>
-              </label>
-              <input
-                id={amountInputId}
-                type="text"
-                inputMode="numeric"
-                value={amountInput}
-                onChange={(e) => {
-                  setAmountInput(e.target.value.replace(/[^\d]/g, ""));
-                  if (error) setError(null);
-                }}
-                placeholder="Nhập số tiền bạn chuyển"
-                className="mt-1.5 block w-full rounded-xl border border-[slate-800] bg-[#091020] px-3.5 py-2.5 text-base font-semibold text-slate-100 tabular-nums placeholder:text-slate-500 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
-              />
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setAmountInput(String(selectedMember.remaining_debt))
-                  }
-                  className="rounded-lg border border-sky-400/35 bg-sky-500/10 px-2.5 py-1 text-xs font-medium text-sky-300 hover:bg-sky-500/20 tabular-nums cursor-pointer"
-                >
-                  Trả hết ({formatVND(selectedMember.remaining_debt)})
-                </button>
-                {selectedMember.remaining_debt >= 2000 && (
+            {/* Chọn đợt / vận đơn cần trả */}
+            {unpaidBatches.length > 0 && (
+              <div className="space-y-2 rounded-xl border border-slate-800 bg-[#091020] p-3.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-medium text-slate-200">
+                    Chọn đợt / vận đơn thanh toán ({selectedBatchIds.length}/
+                    {unpaidBatches.length})
+                  </span>
                   <button
                     type="button"
                     onClick={() =>
-                      setAmountInput(
-                        String(
-                          Math.round(selectedMember.remaining_debt / 2 / 1000) *
-                            1000
-                        )
+                      setSelectedBatchIds(
+                        selectedBatchIds.length === unpaidBatches.length
+                          ? []
+                          : unpaidBatches.map((b) => b.id)
                       )
                     }
-                    className="rounded-lg border border-[slate-800] bg-[#091020] px-2.5 py-1 text-xs font-medium text-slate-300 hover:border-sky-400/40 tabular-nums cursor-pointer"
+                    className="font-medium text-sky-400 hover:underline cursor-pointer"
                   >
-                    Trả 50%
+                    {selectedBatchIds.length === unpaidBatches.length
+                      ? "Bỏ chọn"
+                      : "Chọn tất cả"}
                   </button>
-                )}
-                {numericAmount > 0 && (
-                  <span className="ml-auto text-xs text-slate-400 tabular-nums">
-                    = {formatVND(numericAmount)}
-                  </span>
-                )}
+                </div>
+
+                <ul className="max-h-52 space-y-1.5 overflow-y-auto pr-1">
+                  {unpaidBatches.map((batch) => {
+                    const checked = selectedBatchIds.includes(batch.id);
+                    return (
+                      <li key={batch.id}>
+                        <button
+                          type="button"
+                          onClick={() => toggleBatch(batch.id)}
+                          className={`flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left text-xs transition cursor-pointer ${
+                            checked
+                              ? "border-sky-400/50 bg-sky-500/10 text-slate-100"
+                              : "border-slate-800 bg-[#060B16] text-slate-400 hover:border-slate-700"
+                          }`}
+                        >
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <span
+                              className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                                checked
+                                  ? "border-sky-400 bg-sky-500 text-slate-950"
+                                  : "border-slate-600 bg-transparent"
+                              }`}
+                            >
+                              {checked && <Check className="h-3 w-3" />}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="truncate font-medium">
+                                {batch.note || "Đợt ghi nợ"}
+                              </div>
+                              <div className="text-[10px] text-slate-500 tabular-nums">
+                                {formatDateTimeVN(batch.created_at)}
+                              </div>
+                            </div>
+                          </div>
+                          <span className="shrink-0 font-semibold text-amber-300 tabular-nums">
+                            {formatVND(batch.delta_amount)}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
               </div>
+            )}
+
+            <div>
+              <label
+                htmlFor={noteInputId}
+                className="block text-sm font-medium text-slate-200"
+              >
+                Ghi chú (tùy chọn)
+              </label>
+              <input
+                id={noteInputId}
+                type="text"
+                maxLength={200}
+                value={payerNote}
+                onChange={(e) => setPayerNote(e.target.value)}
+                placeholder="VD: Chuyển trước đơn T11, phần còn lại cuối tuần..."
+                className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-800 bg-[#091020] px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
+              />
             </div>
 
             <div>
@@ -514,7 +579,7 @@ export function CapitalPayerFlow({
               ) : (
                 <>
                   <Sparkles className="h-4 w-4" />
-                  <span>Xác nhận đã chuyển {formatVND(numericAmount)}</span>
+                  <span>Xác nhận đã chuyển {formatVND(amountToPay)}</span>
                 </>
               )}
             </Button>

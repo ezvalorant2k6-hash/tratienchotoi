@@ -1,10 +1,24 @@
 export type AiStatus = "pending" | "verified" | "needs_review" | "manual_verified";
 export type FundMode = "fixed" | "capital";
 
+export interface SheetColumnConfig {
+  headerRow: number;
+  nameCol: number;
+  amountCol: number;
+  noteCol: number | null;
+  emailCol: number | null;
+}
+
+export interface MemberContactInput {
+  name: string;
+  email: string | null;
+}
+
 export type AuditLogAction =
   | "add_member"
   | "delete_member"
   | "restore_member"
+  | "update_member_email"
   | "adjust_debt"
   | "undo_debt"
   | "approve_submission"
@@ -12,7 +26,9 @@ export type AuditLogAction =
   | "delete_submission"
   | "restore_submission"
   | "undo_submission"
-  | "update_slots";
+  | "update_slots"
+  | "sync_sheet"
+  | "update_fund";
 
 export interface FundAuditLog {
   id: string;
@@ -28,6 +44,7 @@ export interface CapitalMember {
   id: string;
   fund_id: string;
   name: string;
+  email: string | null;
   total_debt: number;
   deleted_at?: string | null;
   created_at: string;
@@ -39,7 +56,16 @@ export interface CapitalDebtLog {
   member_id: string;
   delta_amount: number;
   note: string | null;
+  sheet_row_key?: string | null;
+  paid_submission_id: string | null;
   deleted_at?: string | null;
+  created_at: string;
+}
+
+export interface PublicCapitalDebtBatch {
+  id: string;
+  delta_amount: number;
+  note: string | null;
   created_at: string;
 }
 
@@ -54,6 +80,7 @@ export interface PublicCapitalMember {
   total_debt: number;
   paid_amount: number;
   remaining_debt: number;
+  unpaid_batches: PublicCapitalDebtBatch[];
 }
 
 export interface QrMetadata {
@@ -88,6 +115,9 @@ export interface Fund {
   qr_bank_name: string | null;
   expected_members: string[];
   quick_amount_slots: number[];
+  sheet_url: string | null;
+  sheet_config: SheetColumnConfig | null;
+  sheet_last_synced_at: string | null;
   created_at: string;
 }
 
@@ -104,6 +134,8 @@ export interface Submission {
   ai_note: string | null;
   ai_extracted_amount: number | null;
   ai_extracted_recipient: string | null;
+  payer_note: string | null;
+  debt_log_ids: string[];
   submitted_after_seconds: number;
   deleted_at?: string | null;
   created_at: string;

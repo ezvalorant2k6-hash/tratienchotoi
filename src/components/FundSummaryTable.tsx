@@ -9,7 +9,11 @@ import {
   Loader2,
   Users,
 } from "lucide-react";
-import { formatElapsedSinceCreation, formatVND } from "@/lib/vietnamese";
+import {
+  formatDateTimeVN,
+  formatElapsedSinceCreation,
+  formatVND,
+} from "@/lib/vietnamese";
 import type { AiStatus, PublicSubmission } from "@/types/fund";
 
 interface FundSummaryTableProps {
@@ -17,6 +21,7 @@ interface FundSummaryTableProps {
   unpaidMembers: string[];
   expectedCount: number;
   amountPerPerson: number;
+  isCapitalMode?: boolean;
   highlightSubmissionId?: string | null;
 }
 
@@ -50,6 +55,7 @@ export function FundSummaryTable({
   unpaidMembers,
   expectedCount,
   amountPerPerson,
+  isCapitalMode = false,
   highlightSubmissionId,
 }: FundSummaryTableProps) {
   const [copiedUnpaid, setCopiedUnpaid] = useState(false);
@@ -73,7 +79,7 @@ export function FundSummaryTable({
     <div className="space-y-4">
       {/* Screenshot-friendly Paid List */}
       <section className="overflow-hidden rounded-2xl border border-slate-700/60 bg-[#0F172A]/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] shadow-lg shadow-black/25">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[slate-800] px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-4 py-3">
           <div className="flex items-center gap-2">
             <h2
               id={tableHeadingId}
@@ -103,7 +109,7 @@ export function FundSummaryTable({
           >
             <table className="w-full border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-[slate-800] bg-[#091020] text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                <tr className="border-b border-slate-800 bg-[#091020] text-[11px] font-medium uppercase tracking-wider text-slate-400">
                   <th scope="col" className="w-10 px-4 py-2.5 tabular-nums">
                     #
                   </th>
@@ -121,7 +127,7 @@ export function FundSummaryTable({
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[slate-800]/70">
+              <tbody className="divide-y divide-slate-800/70">
                 {submissions.map((sub, idx) => {
                   const isHighlighted = highlightSubmissionId === sub.id;
                   return (
@@ -137,14 +143,19 @@ export function FundSummaryTable({
                         {idx + 1}
                       </td>
                       <td className="px-4 py-2.5 font-medium text-slate-100">
-                        <span className="inline-flex items-center gap-1.5">
+                        <div className="inline-flex items-center gap-1.5">
                           <span>{sub.payer_name}</span>
                           {isHighlighted && (
                             <span className="rounded bg-sky-500 px-1.5 py-0.5 text-[10px] font-semibold text-slate-950">
                               Mới nộp
                             </span>
                           )}
-                        </span>
+                        </div>
+                        {sub.payer_note && (
+                          <div className="mt-0.5 text-[11px] font-normal text-slate-400">
+                            {sub.payer_note}
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-2.5 text-right font-semibold text-slate-100 tabular-nums whitespace-nowrap">
                         {formatVND(sub.amount_paid)}
@@ -153,9 +164,11 @@ export function FundSummaryTable({
                         <StatusBadge status={sub.ai_status} />
                       </td>
                       <td className="px-4 py-2.5 text-right text-xs text-slate-400 tabular-nums whitespace-nowrap">
-                        {formatElapsedSinceCreation(
-                          sub.submitted_after_seconds
-                        )}
+                        {isCapitalMode
+                          ? formatDateTimeVN(sub.created_at)
+                          : formatElapsedSinceCreation(
+                              sub.submitted_after_seconds
+                            )}
                       </td>
                     </tr>
                   );
@@ -169,13 +182,13 @@ export function FundSummaryTable({
       {/* Unpaid list */}
       {expectedCount > 0 && (
         <section className="rounded-2xl border border-slate-700/60 bg-[#0F172A]/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] p-4 shadow-lg shadow-black/25">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[slate-800]">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
             <div className="flex items-center gap-2">
               <Users className="h-4 w-4 text-sky-400" />
               <h3 className="text-sm font-semibold text-slate-100">
                 Chưa nộp
               </h3>
-              <span className="rounded-full bg-[#091020] border border-[slate-800] px-2 py-0.5 text-xs font-medium text-slate-300 tabular-nums">
+              <span className="rounded-full bg-[#091020] border border-slate-800 px-2 py-0.5 text-xs font-medium text-slate-300 tabular-nums">
                 {unpaidMembers.length}
               </span>
             </div>
@@ -184,7 +197,7 @@ export function FundSummaryTable({
               <button
                 type="button"
                 onClick={handleCopyUnpaid}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[slate-800] bg-[#091020] px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-[#16223A] active:scale-[0.98]"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-[#091020] px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-[#16223A] active:scale-[0.98]"
               >
                 {copiedUnpaid ? (
                   <>
@@ -211,7 +224,7 @@ export function FundSummaryTable({
               {unpaidMembers.map((name) => (
                 <span
                   key={name}
-                  className="inline-flex items-center rounded-lg border border-[slate-800] bg-[#091020] px-2.5 py-1 text-xs text-slate-300"
+                  className="inline-flex items-center rounded-lg border border-slate-800 bg-[#091020] px-2.5 py-1 text-xs text-slate-300"
                 >
                   {name}
                 </span>

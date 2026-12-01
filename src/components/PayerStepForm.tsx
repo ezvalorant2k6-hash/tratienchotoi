@@ -420,7 +420,7 @@ export function PayerStepForm({
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="Tìm nhanh tên của bạn..."
-                        className="block w-full rounded-xl border border-[slate-800] bg-[#091020] py-2 pr-3 pl-9 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
+                        className="block w-full rounded-xl border border-slate-800 bg-[#091020] py-2 pr-3 pl-9 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
                       />
                     </div>
                   )}
@@ -447,10 +447,10 @@ export function PayerStepForm({
                             }}
                             className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left text-sm transition ${
                               paid
-                                ? "cursor-not-allowed border-[slate-800]/60 bg-[#091020]/50 text-slate-500"
+                                ? "cursor-not-allowed border-slate-800/60 bg-[#091020]/50 text-slate-500"
                                 : selected
                                   ? "border-sky-400 bg-sky-500/20 font-semibold text-white shadow-xs"
-                                  : "border-[slate-800] bg-[#091020] text-slate-200 hover:border-sky-400/50 hover:bg-[#16223A]"
+                                  : "border-slate-800 bg-[#091020] text-slate-200 hover:border-sky-400/50 hover:bg-[#16223A]"
                             }`}
                           >
                             <span className="truncate">{name}</span>
@@ -511,7 +511,7 @@ export function PayerStepForm({
                       }
                     }}
                     placeholder="VD: Nguyễn Văn An"
-                    className="mt-2 block w-full rounded-xl border border-[slate-800] bg-[#091020] px-3.5 py-2.5 text-base text-slate-100 placeholder:text-slate-500 transition focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
+                    className="mt-2 block w-full rounded-xl border border-slate-800 bg-[#091020] px-3.5 py-2.5 text-base text-slate-100 placeholder:text-slate-500 transition focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
                   />
                 </div>
               )}
@@ -593,12 +593,12 @@ export function PayerStepForm({
                     <img
                       src={proofPreview}
                       alt="Xem trước ảnh minh chứng"
-                      className="mx-auto max-h-64 rounded-lg border border-[slate-800] bg-[#060B16] object-contain"
+                      className="mx-auto max-h-64 rounded-lg border border-slate-800 bg-[#060B16] object-contain"
                     />
                     <div className="flex items-center justify-center gap-2">
                       <label
                         htmlFor={fileInputId}
-                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[slate-800] bg-[#0F172A] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-[#16223A]"
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-800 bg-[#0F172A] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-[#16223A]"
                       >
                         <Upload className="h-3.5 w-3.5" />
                         Chọn ảnh khác
@@ -625,7 +625,7 @@ export function PayerStepForm({
                   type="button"
                   onClick={goBackToStep1}
                   disabled={submitting}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[slate-800] bg-[#091020] px-3.5 py-2 text-sm font-medium text-slate-200 transition hover:bg-[#16223A] disabled:opacity-50"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-800 bg-[#091020] px-3.5 py-2 text-sm font-medium text-slate-200 transition hover:bg-[#16223A] disabled:opacity-50"
                 >
                   <ArrowLeft className="h-4 w-4" />
                   <span>Quay lại</span>
@@ -746,7 +746,7 @@ export function PayerStepForm({
                 <button
                   type="button"
                   onClick={handleReset}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[slate-800] bg-[#091020] px-3.5 py-2 text-xs font-medium text-slate-200 transition hover:bg-[#16223A] active:scale-[0.98]"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-[#091020] px-3.5 py-2 text-xs font-medium text-slate-200 transition hover:bg-[#16223A] active:scale-[0.98]"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   Nộp hộ cho người khác

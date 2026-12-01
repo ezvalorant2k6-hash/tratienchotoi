@@ -155,3 +155,46 @@ export function computeUnpaidMembers(
 
   return sortByVietnameseLastName(unpaid, (name) => name);
 }
+
+/**
+ * Tách danh sách tên kèm email tùy chọn từ text nhập tay,
+ * hỗ trợ dạng "Nguyễn Văn An - an@gmail.com" hoặc "Nguyễn Văn An <an@gmail.com>".
+ */
+export function parseMemberContactsList(
+  raw: string
+): Array<{ name: string; email: string | null }> {
+  if (!raw.trim()) return [];
+  const lines = raw
+    .split(/[\n;]+/)
+    .map((line) =>
+      line
+        .replace(/^\s*(\d+[.)\-\s]+|[-*•]\s+)/, "")
+        .trim()
+        .replace(/\s+/g, " ")
+    )
+    .filter(Boolean);
+
+  const seen = new Set<string>();
+  const result: Array<{ name: string; email: string | null }> = [];
+
+  for (const line of lines) {
+    const emailMatch = line.match(
+      /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/
+    );
+    const email = emailMatch ? emailMatch[0].toLowerCase() : null;
+    const namePart = (emailMatch ? line.replace(emailMatch[0], " ") : line)
+      .replace(/[<>()\[\]|,\-:]+$/g, "")
+      .replace(/^[-–—|,\s]+|[-–—|,\s]+$/g, "")
+      .replace(/\s+[-–—|]\s*$/, "")
+      .trim()
+      .replace(/\s+/g, " ");
+
+    const key = normalizeName(namePart);
+    if (!namePart || !key) continue;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push({ name: namePart, email });
+  }
+
+  return result;
+}
