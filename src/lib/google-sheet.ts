@@ -1,5 +1,15 @@
 import { normalizeName } from "@/lib/vietnamese";
-import type { SheetColumnConfig } from "@/types/fund";
+import type { SheetColumnConfig, SheetDateFormat } from "@/types/fund";
+
+export function getSpreadsheetColumnLabel(index: number): string {
+  let n = Math.max(0, Math.floor(index));
+  let label = "";
+  while (n >= 0) {
+    label = String.fromCharCode(65 + (n % 26)) + label;
+    n = Math.floor(n / 26) - 1;
+  }
+  return `Cột ${label}`;
+}
 
 export interface ParsedSheetUrl {
   spreadsheetId: string;
@@ -198,14 +208,46 @@ function formatValidIsoDate(
 }
 
 /**
- * Chuẩn hóa ngày từ Google Sheet theo ưu tiên định dạng Việt Nam (DD/MM/YYYY)
+ * Tự động nhận diện thứ tự ngày trong 1 cột của Google Sheet (DD/MM hay MM/DD).
+ * Nếu thấy nhiều ô có số thứ 2 > 12 (vd 11/18/2026), chọn "mdy". Mặc định "dmy".
+ */
+export function detectColumnDateOrder(values: string[]): "dmy" | "mdy" {
+  let dmyHits = 0;
+  let mdyHits = 0;
+
+  for (const raw of values) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const dateToken = trimmed.split(/[\sT]+/)[0] ?? "";
+    if (!dateToken || /^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}$/.test(dateToken)) {
+      continue;
+    }
+    const m = dateToken.match(/^(\d{1,2})[-/.](\d{1,2})(?:[-/.]\d{2,4})?$/);
+    if (!m) continue;
+    const p1 = Number(m[1]);
+    const p2 = Number(m[2]);
+    if (p2 > 12 && p2 <= 31 && p1 >= 1 && p1 <= 12) {
+      mdyHits += 1;
+    } else if (p1 > 12 && p1 <= 31 && p2 >= 1 && p2 <= 12) {
+      dmyHits += 1;
+    }
+  }
+
+  return mdyHits > dmyHits ? "mdy" : "dmy";
+}
+
+/**
+ * Chuẩn hóa ngày từ Google Sheet theo thứ tự chỉ định ("dmy" hoặc "mdy")
  * sang YYYY-MM-DD để lưu trữ và sắp xếp chính xác.
  */
-export function parseVietnameseSheetDate(raw: string): string | null {
+export function parseSheetDate(
+  raw: string,
+  order: "dmy" | "mdy" = "dmy"
+): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
 
-  // Tách phần ngày nếu ô có kèm giờ (vd "25/11/2026 14:30" hoặc "2026-11-25T14:30:00Z")
+  // Tách phần ngày nếu ô có kèm giờ (vd "11/18/2026 14:30" hoặc "2026-11-18T14:30:00Z")
   const dateToken = trimmed.split(/[\sT]+/)[0] ?? "";
   if (!dateToken) return null;
 
@@ -218,29 +260,52 @@ export function parseVietnameseSheetDate(raw: string): string | null {
     );
   }
 
-  const vnMatch = dateToken.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$/);
-  if (vnMatch) {
-    const rawYear = Number(vnMatch[3]);
-    const year = vnMatch[3].length === 2 ? 2000 + rawYear : rawYear;
-    return formatValidIsoDate(year, Number(vnMatch[2]), Number(vnMatch[1]));
+  const pairMatch = dateToken.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$/);
+  if (pairMatch) {
+    const p1 = Number(pairMatch[1]);
+    const p2 = Number(pairMatch[2]);
+    const rawYear = Number(pairMatch[3]);
+    const year = pairMatch[3].length === 2 ? 2000 + rawYear : rawYear;
+
+    if (order === "mdy") {
+      return (
+        formatValidIsoDate(year, p1, p2) ??
+        formatValidIsoDate(year, p2, p1)
+      );
+    }
+    return (
+      formatValidIsoDate(year, p2, p1) ??
+      formatValidIsoDate(year, p1, p2)
+    );
   }
 
-  const shortVnMatch = dateToken.match(/^(\d{1,2})[-/.](\d{1,2})$/);
-  if (shortVnMatch) {
+  const shortMatch = dateToken.match(/^(\d{1,2})[-/.](\d{1,2})$/);
+  if (shortMatch) {
+    const p1 = Number(shortMatch[1]);
+    const p2 = Number(shortMatch[2]);
     const currentYear = Number(
       new Intl.DateTimeFormat("en-US", {
         timeZone: "Asia/Ho_Chi_Minh",
         year: "numeric",
       }).format(new Date())
     );
-    return formatValidIsoDate(
-      currentYear,
-      Number(shortVnMatch[2]),
-      Number(shortVnMatch[1])
+    if (order === "mdy") {
+      return (
+        formatValidIsoDate(currentYear, p1, p2) ??
+        formatValidIsoDate(currentYear, p2, p1)
+      );
+    }
+    return (
+      formatValidIsoDate(currentYear, p2, p1) ??
+      formatValidIsoDate(currentYear, p1, p2)
     );
   }
 
   return null;
+}
+
+export function parseVietnameseSheetDate(raw: string): string | null {
+  return parseSheetDate(raw, "dmy");
 }
 
 function isValidEmailLike(value: string): string | null {
@@ -249,26 +314,78 @@ function isValidEmailLike(value: string): string | null {
   return match ? match[0].toLowerCase() : null;
 }
 
+export function resolveSheetDateOrder(
+  rows: string[][],
+  config: SheetColumnConfig
+): "dmy" | "mdy" {
+  const fmt: SheetDateFormat = config.dateFormat ?? "auto";
+  if (fmt === "dmy" || fmt === "mdy") return fmt;
+  if (config.dateCol === undefined || config.dateCol === null || config.dateCol < 0) {
+    return "dmy";
+  }
+  const startRow = Math.max(0, config.headerRow + 1);
+  const colValues = rows
+    .slice(startRow)
+    .map((r) => r?.[config.dateCol as number] ?? "");
+  return detectColumnDateOrder(colValues);
+}
+
 export function detectSheetConfig(rows: string[][]): {
   config: SheetColumnConfig;
   headers: string[];
+  columnCount: number;
   sampleRows: string[][];
 } {
-  let headerRow = 0;
-  for (let i = 0; i < Math.min(6, rows.length); i++) {
-    const nonEmpty = rows[i].filter((c) => c.trim() !== "");
-    const hasEmail = nonEmpty.some((c) => Boolean(isValidEmailLike(c)));
-    if (nonEmpty.length >= 2 && !hasEmail) {
-      headerRow = i;
+  // Tìm dòng dữ liệu đầu tiên: ưu tiên dòng có email hoặc có cả ngày + số tiền >= 1000
+  let firstDataRow = -1;
+  for (let i = 0; i < Math.min(18, rows.length); i++) {
+    const row = rows[i] ?? [];
+    const hasEmail = row.some((c) => Boolean(isValidEmailLike(c ?? "")));
+    if (hasEmail) {
+      firstDataRow = i;
+      break;
+    }
+    const hasDate = row.some((c) => Boolean(parseSheetDate(c ?? "", "dmy")));
+    const hasBigAmount = row.some((c) => parseSheetAmount(c ?? "") >= 1000);
+    if (hasDate && hasBigAmount) {
+      firstDataRow = i;
       break;
     }
   }
 
-  const headers = rows[headerRow] ?? [];
-  const sampleRows = rows.slice(headerRow + 1, headerRow + 6);
+  let headerRow = 0;
+  let headerScanStart = 0;
+  if (firstDataRow > 0) {
+    headerRow = firstDataRow - 1;
+    headerScanStart = Math.max(0, firstDataRow - 3);
+  } else {
+    for (let i = 0; i < Math.min(6, rows.length); i++) {
+      const nonEmpty = (rows[i] ?? []).filter((c) => c.trim() !== "");
+      if (nonEmpty.length >= 2) {
+        headerRow = i;
+        headerScanStart = i;
+        break;
+      }
+    }
+  }
+
+  const columnCount = Math.max(
+    1,
+    ...rows.slice(0, Math.min(25, rows.length)).map((r) => r.length)
+  );
+  const headers = Array.from({ length: columnCount }, (_, colIdx) => {
+    const parts: string[] = [];
+    for (let r = headerScanStart; r <= headerRow; r++) {
+      const cell = (rows[r]?.[colIdx] ?? "").trim();
+      if (cell && !parts.includes(cell)) parts.push(cell);
+    }
+    return parts.join(" · ");
+  });
+  const sampleRows = rows.slice(headerRow + 1, headerRow + 8);
 
   let nameCol: number | null = null;
   let amountCol: number | null = null;
+  let primaryAmountScore = -1;
   let noteCol: number | null = null;
   let emailCol: number | null = null;
   let dateCol: number | null = null;
@@ -308,21 +425,6 @@ export function detectSheetConfig(rows: string[][]): {
       return;
     }
     if (
-      amountCol === null &&
-      (h.includes("so tien") ||
-        h.includes("tien von") ||
-        h.includes("von") ||
-        h.includes("thanh tien") ||
-        h.includes("tong") ||
-        h.includes("gia") ||
-        h.includes("no") ||
-        h.includes("amount") ||
-        h === "tien")
-    ) {
-      amountCol = idx;
-      return;
-    }
-    if (
       noteCol === null &&
       (h.includes("van don") ||
         h.includes("ma don") ||
@@ -335,12 +437,33 @@ export function detectSheetConfig(rows: string[][]): {
         h.includes("order"))
     ) {
       noteCol = idx;
+      return;
+    }
+
+    // Ưu tiên Thành tiền / Tổng vốn / Số tiền hơn cột Giá vốn từng món
+    let score = -1;
+    if (h.includes("thanh tien") || h.includes("so tien") || h.includes("tong von")) {
+      score = 3;
+    } else if (
+      h.includes("tien von") ||
+      h.includes("tong") ||
+      h.includes("con no") ||
+      h.includes("amount") ||
+      h === "tien"
+    ) {
+      score = 2;
+    } else if (h.includes("von") || h.includes("gia") || h.includes("no")) {
+      score = 1;
+    }
+    if (score > primaryAmountScore) {
+      primaryAmountScore = score;
+      amountCol = idx;
     }
   });
 
   // Fallback dựa theo dữ liệu mẫu nếu thiếu cột
   if (emailCol === null) {
-    for (let c = 0; c < headers.length; c++) {
+    for (let c = 0; c < columnCount; c++) {
       if (sampleRows.some((r) => isValidEmailLike(r[c] ?? ""))) {
         emailCol = c;
         break;
@@ -348,18 +471,18 @@ export function detectSheetConfig(rows: string[][]): {
     }
   }
   if (dateCol === null) {
-    for (let c = 0; c < headers.length; c++) {
+    for (let c = 0; c < columnCount; c++) {
       if (c === emailCol || c === nameCol || c === noteCol || c === amountCol) {
         continue;
       }
-      if (sampleRows.some((r) => Boolean(parseVietnameseSheetDate(r[c] ?? "")))) {
+      if (sampleRows.some((r) => Boolean(parseSheetDate(r[c] ?? "", "dmy")))) {
         dateCol = c;
         break;
       }
     }
   }
   if (amountCol === null) {
-    for (let c = 0; c < headers.length; c++) {
+    for (let c = 0; c < columnCount; c++) {
       if (c === emailCol || c === nameCol || c === dateCol) continue;
       const numericHits = sampleRows.filter(
         (r) => parseSheetAmount(r[c] ?? "") >= 1000
@@ -371,7 +494,7 @@ export function detectSheetConfig(rows: string[][]): {
     }
   }
   if (nameCol === null) {
-    for (let c = 0; c < headers.length; c++) {
+    for (let c = 0; c < columnCount; c++) {
       if (c === emailCol || c === amountCol || c === noteCol || c === dateCol) {
         continue;
       }
@@ -388,12 +511,14 @@ export function detectSheetConfig(rows: string[][]): {
     config: {
       headerRow,
       nameCol: nameCol ?? 0,
-      amountCol: amountCol ?? Math.min(1, Math.max(0, headers.length - 1)),
+      amountCol: amountCol ?? Math.min(1, Math.max(0, columnCount - 1)),
       noteCol,
       emailCol,
       dateCol,
+      dateFormat: "auto",
     },
     headers,
+    columnCount,
     sampleRows: sampleRows.slice(0, 3),
   };
 }
@@ -404,6 +529,7 @@ export function extractRowsWithConfig(
 ): SheetExtractedRow[] {
   const result: SheetExtractedRow[] = [];
   const startRow = Math.max(0, config.headerRow + 1);
+  const dateOrder = resolveSheetDateOrder(rows, config);
 
   for (let i = startRow; i < rows.length; i++) {
     const row = rows[i];
@@ -439,7 +565,7 @@ export function extractRowsWithConfig(
       config.dateCol !== undefined &&
       config.dateCol !== null &&
       config.dateCol >= 0
-        ? parseVietnameseSheetDate(row[config.dateCol] ?? "")
+        ? parseSheetDate(row[config.dateCol] ?? "", dateOrder)
         : null;
 
     const sheetRowKey = note

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -8,9 +8,10 @@ import {
   Loader2,
   RefreshCw,
 } from "lucide-react";
+import { getSpreadsheetColumnLabel } from "@/lib/google-sheet";
 import { formatBatchDateVN, formatVND } from "@/lib/vietnamese";
 import { Button } from "@/components/ui/button";
-import type { SheetColumnConfig } from "@/types/fund";
+import type { SheetColumnConfig, SheetDateFormat } from "@/types/fund";
 
 interface PreviewRow {
   rowIndex: number;
@@ -37,7 +38,8 @@ export function GoogleSheetConfigurator({
   onChange,
 }: GoogleSheetConfiguratorProps) {
   const [url, setUrl] = useState(initialUrl ?? "");
-  const [headers, setHeaders] = useState<string[]>([]);
+  const [columnCount, setColumnCount] = useState(0);
+  const [detectedDateOrder, setDetectedDateOrder] = useState<"dmy" | "mdy">("dmy");
   const [config, setConfig] = useState<SheetColumnConfig | null>(initialConfig);
   const [previewItems, setPreviewItems] = useState<PreviewRow[]>([]);
   const [totalValidRows, setTotalValidRows] = useState(0);
@@ -69,7 +71,11 @@ export function GoogleSheetConfigurator({
 
       const nextConfig = data.detectedConfig as SheetColumnConfig;
       const count = Number(data.totalValidRows ?? 0);
-      setHeaders(Array.isArray(data.headers) ? data.headers : []);
+      const nextColCount = Number(
+        data.columnCount ?? (Array.isArray(data.headers) ? data.headers.length : 0)
+      );
+      setColumnCount(Math.max(nextColCount, 1));
+      setDetectedDateOrder(data.detectedDateOrder === "mdy" ? "mdy" : "dmy");
       setConfig(nextConfig);
       setPreviewItems(Array.isArray(data.previewItems) ? data.previewItems : []);
       setTotalValidRows(count);
@@ -111,6 +117,28 @@ export function GoogleSheetConfigurator({
     setConfig(nextConfig);
     void runPreview(nextConfig);
   };
+
+  const handleDateFormatChange = (rawFormat: string) => {
+    if (!config) return;
+    const nextFormat: SheetDateFormat =
+      rawFormat === "dmy" || rawFormat === "mdy" ? rawFormat : "auto";
+    const nextConfig: SheetColumnConfig = {
+      ...config,
+      dateFormat: nextFormat,
+    };
+    setConfig(nextConfig);
+    void runPreview(nextConfig);
+  };
+
+  const columnIndices = Array.from({ length: columnCount }, (_, idx) => idx);
+
+  // Tự tải xem trước khi mở cài đặt của đợt thu đã kết nối Sheet trước đó
+  useEffect(() => {
+    if (initialUrl && initialConfig && columnCount === 0) {
+      void runPreview(initialConfig);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div className="space-y-3 rounded-xl border border-slate-800 bg-[#091020] p-4">
@@ -179,7 +207,7 @@ export function GoogleSheetConfigurator({
         </div>
       )}
 
-      {config && headers.length > 0 && (
+      {config && columnCount > 0 && (
         <div className="space-y-3 border-t border-slate-800 pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="inline-flex items-center gap-1.5 font-medium text-emerald-300">
@@ -199,9 +227,9 @@ export function GoogleSheetConfigurator({
                   onChange={(e) => handleColumnChange("nameCol", e.target.value)}
                   className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-700 bg-[#060B16] px-2.5 py-1.5 text-xs text-slate-100 transition-colors duration-200 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20 cursor-pointer"
                 >
-                  {headers.map((h, idx) => (
+                  {columnIndices.map((idx) => (
                     <option key={idx} value={idx}>
-                      {h || `Cột ${idx + 1}`}
+                      {getSpreadsheetColumnLabel(idx)}
                     </option>
                   ))}
                 </select>
@@ -216,19 +244,19 @@ export function GoogleSheetConfigurator({
                   onChange={(e) => handleColumnChange("amountCol", e.target.value)}
                   className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-700 bg-[#060B16] px-2.5 py-1.5 text-xs text-slate-100 transition-colors duration-200 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20 cursor-pointer"
                 >
-                  {headers.map((h, idx) => (
+                  {columnIndices.map((idx) => (
                     <option key={idx} value={idx}>
-                      {h || `Cột ${idx + 1}`}
+                      {getSpreadsheetColumnLabel(idx)}
                     </option>
                   ))}
                 </select>
               </div>
             </div>
 
-            <div className="grid gap-2.5 sm:grid-cols-3">
+            <div className="grid gap-2.5 sm:grid-cols-2">
               <div>
                 <label className="block text-[11px] font-medium text-slate-400">
-                  Cột Ngày vận đơn (DD/MM/YYYY)
+                  Cột Ngày vận đơn
                 </label>
                 <select
                   value={config.dateCol ?? ""}
@@ -236,11 +264,29 @@ export function GoogleSheetConfigurator({
                   className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-700 bg-[#060B16] px-2.5 py-1.5 text-xs text-slate-100 transition-colors duration-200 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20 cursor-pointer"
                 >
                   <option value="">-- Không chọn --</option>
-                  {headers.map((h, idx) => (
+                  {columnIndices.map((idx) => (
                     <option key={idx} value={idx}>
-                      {h || `Cột ${idx + 1}`}
+                      {getSpreadsheetColumnLabel(idx)}
                     </option>
                   ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-medium text-slate-400">
+                  Kiểu đọc ngày trên Sheet
+                </label>
+                <select
+                  value={config.dateFormat ?? "auto"}
+                  disabled={config.dateCol === undefined || config.dateCol === null}
+                  onChange={(e) => handleDateFormatChange(e.target.value)}
+                  className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-700 bg-[#060B16] px-2.5 py-1.5 text-xs text-slate-100 transition-colors duration-200 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20 disabled:opacity-50 cursor-pointer"
+                >
+                  <option value="auto">
+                    Tự động ({detectedDateOrder === "mdy" ? "MM/DD/YYYY" : "DD/MM/YYYY"})
+                  </option>
+                  <option value="dmy">DD/MM/YYYY (Việt Nam)</option>
+                  <option value="mdy">MM/DD/YYYY (Mỹ / Google Sheets)</option>
                 </select>
               </div>
 
@@ -254,9 +300,9 @@ export function GoogleSheetConfigurator({
                   className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-700 bg-[#060B16] px-2.5 py-1.5 text-xs text-slate-100 transition-colors duration-200 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20 cursor-pointer"
                 >
                   <option value="">-- Không chọn --</option>
-                  {headers.map((h, idx) => (
+                  {columnIndices.map((idx) => (
                     <option key={idx} value={idx}>
-                      {h || `Cột ${idx + 1}`}
+                      {getSpreadsheetColumnLabel(idx)}
                     </option>
                   ))}
                 </select>
@@ -272,9 +318,9 @@ export function GoogleSheetConfigurator({
                   className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-700 bg-[#060B16] px-2.5 py-1.5 text-xs text-slate-100 transition-colors duration-200 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20 cursor-pointer"
                 >
                   <option value="">-- Không chọn --</option>
-                  {headers.map((h, idx) => (
+                  {columnIndices.map((idx) => (
                     <option key={idx} value={idx}>
-                      {h || `Cột ${idx + 1}`}
+                      {getSpreadsheetColumnLabel(idx)}
                     </option>
                   ))}
                 </select>

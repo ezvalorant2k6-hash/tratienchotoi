@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   addCapitalMembers,
   appendFundAuditLog,
+  appendFundAuditLogsBatch,
   computeCapitalMemberSummaries,
+  deleteCapitalMembersBulk,
   getFundBySlug,
   listCapitalDebtLogs,
   listCapitalMembers,
@@ -109,6 +111,85 @@ export async function POST(
     console.error("[POST /api/funds/[slug]/members] error:", error);
     return NextResponse.json(
       { error: "Không thể thêm người mới lúc này." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(
+  req: NextRequest,
+  context: { params: Promise<{ slug: string }> }
+) {
+  try {
+    const { slug } = await context.params;
+    const token =
+      req.nextUrl.searchParams.get("token") ??
+      req.headers.get("x-admin-token");
+
+    const fund = await getFundBySlug(slug);
+    if (!fund) {
+      return NextResponse.json(
+        { error: "Không tìm thấy đợt thu này." },
+        { status: 404 }
+      );
+    }
+
+    if (!verifyAdminToken(fund, token)) {
+      return NextResponse.json(
+        { error: "Không có quyền xóa thành viên." },
+        { status: 403 }
+      );
+    }
+
+    const body = (await req.json().catch(() => ({}))) as {
+      memberIds?: string[];
+    };
+    const memberIds = Array.isArray(body.memberIds)
+      ? body.memberIds.map((id) => String(id).trim()).filter(Boolean)
+      : [];
+
+    if (memberIds.length === 0) {
+      return NextResponse.json(
+        { error: "Vui lòng chọn ít nhất 1 người để xóa." },
+        { status: 400 }
+      );
+    }
+
+    const deleted = await deleteCapitalMembersBulk(fund.id, memberIds);
+    if (deleted.length === 0) {
+      return NextResponse.json(
+        { error: "Không tìm thấy người hợp lệ để xóa." },
+        { status: 404 }
+      );
+    }
+
+    await appendFundAuditLogsBatch(
+      deleted.map((m) => ({
+        fund_id: fund.id,
+        action: "delete_member",
+        target_name: m.name,
+        amount: m.total_debt,
+        detail: "Xóa hàng loạt khỏi danh sách",
+      }))
+    );
+
+    const [members, submissions, debtLogs, auditLogs] = await Promise.all([
+      listCapitalMembers(fund.id),
+      listSubmissionsByFundId(fund.id),
+      listCapitalDebtLogs(fund.id),
+      listFundAuditLogs(fund.id),
+    ]);
+
+    return NextResponse.json({
+      deletedCount: deleted.length,
+      capitalMembers: computeCapitalMemberSummaries(members, submissions),
+      debtLogs,
+      auditLogs,
+    });
+  } catch (error) {
+    console.error("[DELETE /api/funds/[slug]/members] error:", error);
+    return NextResponse.json(
+      { error: "Không thể xóa hàng loạt lúc này." },
       { status: 500 }
     );
   }

@@ -1,6 +1,8 @@
 export type AiStatus = "pending" | "verified" | "needs_review" | "manual_verified";
 export type FundMode = "fixed" | "capital";
 
+export type SheetDateFormat = "auto" | "dmy" | "mdy";
+
 export interface SheetColumnConfig {
   headerRow: number;
   nameCol: number;
@@ -8,6 +10,7 @@ export interface SheetColumnConfig {
   noteCol: number | null;
   emailCol: number | null;
   dateCol?: number | null;
+  dateFormat?: SheetDateFormat;
 }
 
 export interface MemberContactInput {

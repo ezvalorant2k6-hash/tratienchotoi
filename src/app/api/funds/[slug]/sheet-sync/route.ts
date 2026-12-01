@@ -50,6 +50,7 @@ export async function POST(
       sheetConfig?: SheetColumnConfig;
     };
 
+    const isConfigChange = Boolean(body.sheetUrl && body.sheetConfig);
     if (body.sheetUrl && body.sheetConfig) {
       await updateFundSettings(fund.id, {
         sheet_url: body.sheetUrl.trim(),
@@ -57,7 +58,7 @@ export async function POST(
       });
     }
 
-    const syncResult = await syncFundFromGoogleSheet(fund.id);
+    const syncResult = await syncFundFromGoogleSheet(fund.id, { isConfigChange });
     const [updatedFund, members, submissions, debtLogs, auditLogs] =
       await Promise.all([
         getFundBySlug(slug),

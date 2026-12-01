@@ -4,6 +4,7 @@ import { Fragment, useMemo, useState } from "react";
 import {
   Calendar,
   Check,
+  CheckSquare,
   ChevronDown,
   ChevronRight,
   Copy,
@@ -112,6 +113,18 @@ export function AdminCapitalPanel({
   // Xác nhận xóa người
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  // Chọn xóa nhiều người
+  const [selectingMembers, setSelectingMembers] = useState(false);
+  const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
+  const [confirmBulkDeleteMembers, setConfirmBulkDeleteMembers] =
+    useState(false);
+  const [bulkDeletingMembers, setBulkDeletingMembers] = useState(false);
+
+  // Chọn hoàn tác nhiều đợt nợ trong dropdown
+  const [bulkDebtMemberId, setBulkDebtMemberId] = useState<string | null>(null);
+  const [selectedDebtLogIds, setSelectedDebtLogIds] = useState<string[]>([]);
+  const [bulkUndoingDebt, setBulkUndoingDebt] = useState(false);
 
   const logsByMemberId = useMemo(() => {
     const map = new Map<string, CapitalDebtLog[]>();
@@ -233,14 +246,19 @@ export function AdminCapitalPanel({
       const r = data.syncResult as {
         addedMembers: number;
         addedBatches: number;
+        updatedBatches?: number;
+        removedBatches?: number;
       };
       setSheetModalOpen(false);
-      if (r.addedMembers === 0 && r.addedBatches === 0) {
-        toast.info("Sheet chưa có vận đơn mới nào.");
+      const parts: string[] = [];
+      if (r.addedMembers > 0) parts.push(`+${r.addedMembers} người`);
+      if (r.addedBatches > 0) parts.push(`+${r.addedBatches} đợt mới`);
+      if ((r.updatedBatches ?? 0) > 0) parts.push(`${r.updatedBatches} đợt cập nhật`);
+      if ((r.removedBatches ?? 0) > 0) parts.push(`-${r.removedBatches} đợt cũ đã gỡ`);
+      if (parts.length === 0) {
+        toast.info("Dữ liệu trên Sheet đã khớp hoàn toàn.");
       } else {
-        toast.success(
-          `Đã đồng bộ: +${r.addedMembers} người, +${r.addedBatches} đợt nợ`
-        );
+        toast.success(`Đã đồng bộ Sheet: ${parts.join(", ")}`);
       }
     } catch (err) {
       toast.error(
@@ -536,6 +554,92 @@ export function AdminCapitalPanel({
     }
   };
 
+  const toggleSelectMember = (memberId: string) => {
+    setConfirmBulkDeleteMembers(false);
+    setSelectedMemberIds((prev) =>
+      prev.includes(memberId)
+        ? prev.filter((id) => id !== memberId)
+        : [...prev, memberId]
+    );
+  };
+
+  const handleBulkDeleteMembers = async () => {
+    if (bulkDeletingMembers || selectedMemberIds.length === 0) return;
+    setBulkDeletingMembers(true);
+    try {
+      const res = await authFetch(
+        `/api/funds/${slug}/members?token=${encodeURIComponent(adminToken)}`,
+        {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ memberIds: selectedMemberIds }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Không thể xóa các người đã chọn.");
+      }
+      onUpdated({
+        members: data.capitalMembers,
+        debtLogs: data.debtLogs,
+        auditLogs: data.auditLogs,
+      });
+      toast.success(`Đã xóa ${data.deletedCount ?? selectedMemberIds.length} người.`);
+      setSelectedMemberIds([]);
+      setConfirmBulkDeleteMembers(false);
+      setSelectingMembers(false);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Lỗi khi xóa hàng loạt.");
+    } finally {
+      setBulkDeletingMembers(false);
+    }
+  };
+
+  const toggleSelectDebtLog = (logId: string) => {
+    setSelectedDebtLogIds((prev) =>
+      prev.includes(logId)
+        ? prev.filter((id) => id !== logId)
+        : [...prev, logId]
+    );
+  };
+
+  const handleBulkUndoDebt = async (memberId: string) => {
+    if (bulkUndoingDebt || selectedDebtLogIds.length === 0) return;
+    setBulkUndoingDebt(true);
+    try {
+      const res = await authFetch(
+        `/api/funds/${slug}/members/${memberId}/debt/undo?token=${encodeURIComponent(
+          adminToken
+        )}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ logIds: selectedDebtLogIds }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Không thể hoàn tác các đợt đã chọn.");
+      }
+      onUpdated({
+        members: data.capitalMembers,
+        debtLogs: data.debtLogs,
+        auditLogs: data.auditLogs,
+      });
+      toast.success(
+        `Đã hoàn tác ${data.undoneCount ?? selectedDebtLogIds.length} đợt nợ.`
+      );
+      setBulkDebtMemberId(null);
+      setSelectedDebtLogIds([]);
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Lỗi khi hoàn tác nhiều đợt."
+      );
+    } finally {
+      setBulkUndoingDebt(false);
+    }
+  };
+
   const numericTypedAmount = Math.round(
     Number(adjustAmountInput.replace(/[^\d]/g, "")) || 0
   );
@@ -549,6 +653,10 @@ export function AdminCapitalPanel({
     memberLogs: CapitalDebtLog[]
   ) => {
     const isEditingEmail = editingEmailMemberId === member.id;
+    const isBulkDebtMode = bulkDebtMemberId === member.id;
+    const allDebtSelected =
+      memberLogs.length > 0 &&
+      memberLogs.every((l) => selectedDebtLogIds.includes(l.id));
 
     return (
       <div className="rounded-xl border border-slate-800 bg-[#091020] p-3 text-xs space-y-3">
@@ -619,72 +727,160 @@ export function AdminCapitalPanel({
           )}
         </div>
 
-        <div className="flex items-center justify-between text-[11px] font-medium text-slate-400">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-medium text-slate-400">
           <span>Chi tiết các đợt cộng / trừ nợ ({memberLogs.length})</span>
-          <span className="tabular-nums text-slate-300">
-            Tổng vốn: {formatVND(member.total_debt)}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {memberLogs.length > 1 && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (isBulkDebtMode) {
+                    setBulkDebtMemberId(null);
+                    setSelectedDebtLogIds([]);
+                  } else {
+                    setBulkDebtMemberId(member.id);
+                    setSelectedDebtLogIds([]);
+                  }
+                }}
+                className={`inline-flex min-h-[28px] items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors duration-200 cursor-pointer ${
+                  isBulkDebtMode
+                    ? "border-sky-400/50 bg-sky-500/15 text-sky-200"
+                    : "border-slate-700 bg-[#0F172A] text-slate-300 hover:border-slate-500"
+                }`}
+              >
+                <CheckSquare className="h-3 w-3" />
+                <span>{isBulkDebtMode ? "Xong" : "Chọn nhiều"}</span>
+              </button>
+            )}
+            <span className="tabular-nums text-slate-300">
+              Tổng vốn: {formatVND(member.total_debt)}
+            </span>
+          </div>
         </div>
+
+        {isBulkDebtMode && memberLogs.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-400/25 bg-sky-500/10 px-3 py-2">
+            <div className="flex items-center gap-2 text-[11px] text-slate-200">
+              <button
+                type="button"
+                onClick={() =>
+                  setSelectedDebtLogIds(
+                    allDebtSelected ? [] : memberLogs.map((l) => l.id)
+                  )
+                }
+                className="font-medium text-sky-300 hover:underline cursor-pointer"
+              >
+                {allDebtSelected ? "Bỏ chọn hết" : "Chọn tất cả"}
+              </button>
+              <span className="text-slate-400">
+                · Đã chọn {selectedDebtLogIds.length}/{memberLogs.length} đợt
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={bulkUndoingDebt || selectedDebtLogIds.length === 0}
+                onClick={() => void handleBulkUndoDebt(member.id)}
+                className="inline-flex min-h-[30px] items-center gap-1 rounded-md bg-rose-600 px-2.5 py-1 text-[11px] font-semibold text-white transition-colors duration-200 hover:bg-rose-500 disabled:opacity-50 cursor-pointer"
+              >
+                {bulkUndoingDebt ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <RotateCcw className="h-3 w-3" />
+                )}
+                <span>Hoàn tác {selectedDebtLogIds.length} đợt</span>
+              </button>
+            </div>
+          </div>
+        )}
 
         {memberLogs.length === 0 ? (
           <p className="text-slate-500">Chưa có đợt ghi nợ nào cho người này.</p>
         ) : (
           <ul className="space-y-1.5">
-            {memberLogs.map((log) => (
-              <li
-                key={log.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800/80 bg-[#0F172A] px-3 py-2"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className={`font-semibold tabular-nums ${
-                        log.delta_amount > 0
-                          ? "text-amber-300"
-                          : "text-emerald-300"
-                      }`}
-                    >
-                      {log.delta_amount > 0 ? "+" : ""}
-                      {formatVND(log.delta_amount)}
-                    </span>
-                    {log.batch_date && (
-                      <span className="inline-flex items-center gap-1 rounded-md border border-sky-400/25 bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-medium text-sky-200 tabular-nums">
-                        <Calendar className="h-3 w-3 shrink-0 text-sky-400" />
-                        <span>{formatBatchDateVN(log.batch_date)}</span>
-                      </span>
-                    )}
-                    <span className="text-slate-200">
-                      {log.note || (log.delta_amount > 0 ? "Ghi nợ" : "Giảm nợ")}
-                    </span>
-                    {log.delta_amount > 0 && (
+            {memberLogs.map((log) => {
+              const debtChecked = selectedDebtLogIds.includes(log.id);
+              return (
+                <li
+                  key={log.id}
+                  onClick={
+                    isBulkDebtMode ? () => toggleSelectDebtLog(log.id) : undefined
+                  }
+                  className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 transition-colors duration-200 ${
+                    isBulkDebtMode ? "cursor-pointer" : ""
+                  } ${
+                    isBulkDebtMode && debtChecked
+                      ? "border-sky-400/50 bg-sky-500/10"
+                      : "border-slate-800/80 bg-[#0F172A]"
+                  }`}
+                >
+                  <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                    {isBulkDebtMode && (
                       <span
-                        className={`rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${
-                          log.paid_submission_id
-                            ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-300"
-                            : "border-amber-500/30 bg-amber-500/10 text-amber-300"
+                        aria-hidden="true"
+                        className={`mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                          debtChecked
+                            ? "border-sky-400 bg-sky-500 text-slate-950"
+                            : "border-slate-600 bg-[#060B16]"
                         }`}
                       >
-                        {log.paid_submission_id ? "Đã trả" : "Chưa trả"}
+                        {debtChecked && <Check className="h-3 w-3" />}
                       </span>
                     )}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`font-semibold tabular-nums ${
+                            log.delta_amount > 0
+                              ? "text-amber-300"
+                              : "text-emerald-300"
+                          }`}
+                        >
+                          {log.delta_amount > 0 ? "+" : ""}
+                          {formatVND(log.delta_amount)}
+                        </span>
+                        {log.batch_date && (
+                          <span className="inline-flex items-center gap-1 rounded-md border border-sky-400/25 bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-medium text-sky-200 tabular-nums">
+                            <Calendar className="h-3 w-3 shrink-0 text-sky-400" />
+                            <span>{formatBatchDateVN(log.batch_date)}</span>
+                          </span>
+                        )}
+                        <span className="text-slate-200">
+                          {log.note || (log.delta_amount > 0 ? "Ghi nợ" : "Giảm nợ")}
+                        </span>
+                        {log.delta_amount > 0 && (
+                          <span
+                            className={`rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${
+                              log.paid_submission_id
+                                ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-300"
+                                : "border-amber-500/30 bg-amber-500/10 text-amber-300"
+                            }`}
+                          >
+                            {log.paid_submission_id ? "Đã trả" : "Chưa trả"}
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
+                        {log.batch_date
+                          ? `Ghi nhận: ${formatDateTimeVN(log.created_at)}`
+                          : formatDateTimeVN(log.created_at)}
+                      </div>
+                    </div>
                   </div>
-                  <div className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
-                    {log.batch_date
-                      ? `Ghi nhận: ${formatDateTimeVN(log.created_at)}`
-                      : formatDateTimeVN(log.created_at)}
-                  </div>
-                </div>
 
-                <button
-                  type="button"
-                  onClick={() => void handleUndoDebt(member.id, log.id)}
-                  className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-700 bg-[#091020] px-2.5 py-1 text-[11px] font-medium text-slate-300 transition-colors duration-200 hover:border-sky-400/50 hover:text-sky-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 cursor-pointer"
-                >
-                  <RotateCcw className="h-3 w-3" />
-                  <span>Hoàn tác</span>
-                </button>
-              </li>
-            ))}
+                  {!isBulkDebtMode && (
+                    <button
+                      type="button"
+                      onClick={() => void handleUndoDebt(member.id, log.id)}
+                      className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-700 bg-[#091020] px-2.5 py-1 text-[11px] font-medium text-slate-300 transition-colors duration-200 hover:border-sky-400/50 hover:text-sky-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 cursor-pointer"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      <span>Hoàn tác</span>
+                    </button>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>
@@ -751,6 +947,27 @@ export function AdminCapitalPanel({
             </Button>
           )}
 
+          {members.length > 0 && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setSelectingMembers((prev) => !prev);
+                setSelectedMemberIds([]);
+                setConfirmBulkDeleteMembers(false);
+              }}
+              className={`min-h-[38px] ${
+                selectingMembers
+                  ? "border-sky-400/50 bg-sky-500/15 text-sky-200"
+                  : ""
+              }`}
+            >
+              <CheckSquare className="h-3.5 w-3.5" />
+              <span>{selectingMembers ? "Xong" : "Chọn nhiều"}</span>
+            </Button>
+          )}
+
           <Button
             type="button"
             variant="default"
@@ -802,6 +1019,70 @@ export function AdminCapitalPanel({
         </button>
       </div>
 
+      {selectingMembers && filteredMembers.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sky-400/25 bg-sky-500/10 px-4 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-2 text-slate-200">
+            <button
+              type="button"
+              onClick={() => {
+                const visibleIds = filteredMembers.map((m) => m.id);
+                const allSelected = visibleIds.every((id) =>
+                  selectedMemberIds.includes(id)
+                );
+                setConfirmBulkDeleteMembers(false);
+                setSelectedMemberIds(allSelected ? [] : visibleIds);
+              }}
+              className="font-medium text-sky-300 hover:underline cursor-pointer"
+            >
+              {filteredMembers.every((m) => selectedMemberIds.includes(m.id))
+                ? "Bỏ chọn hết"
+                : "Chọn tất cả"}
+            </button>
+            <span className="text-slate-400">
+              · Đã chọn {selectedMemberIds.length} người
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {confirmBulkDeleteMembers ? (
+              <>
+                <button
+                  type="button"
+                  disabled={bulkDeletingMembers || selectedMemberIds.length === 0}
+                  onClick={() => void handleBulkDeleteMembers()}
+                  className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-rose-600 px-3 py-1 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50 cursor-pointer"
+                >
+                  {bulkDeletingMembers ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Trash2 className="h-3.5 w-3.5" />
+                  )}
+                  <span>Xác nhận xóa {selectedMemberIds.length} người</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkDeletingMembers}
+                  onClick={() => setConfirmBulkDeleteMembers(false)}
+                  className="min-h-[34px] rounded-lg border border-slate-700 bg-[#091020] px-3 py-1 text-xs text-slate-300 hover:bg-slate-800 cursor-pointer"
+                >
+                  Hủy
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                disabled={selectedMemberIds.length === 0}
+                onClick={() => setConfirmBulkDeleteMembers(true)}
+                className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 py-1 text-xs font-medium text-rose-200 hover:bg-rose-500/25 disabled:opacity-40 cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Xóa {selectedMemberIds.length} người</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {filteredMembers.length === 0 ? (
         <div className="px-4 py-8 text-center text-sm text-slate-400">
           {members.length === 0
@@ -817,32 +1098,53 @@ export function AdminCapitalPanel({
               const isExpanded = Boolean(expandedIds[member.id]);
               const isConfirmingDel = confirmDeleteId === member.id;
               const isDeleting = deletingId === member.id;
+              const memberChecked = selectedMemberIds.includes(member.id);
 
               return (
                 <div key={member.id} className="p-3.5 space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => toggleExpand(member.id)}
-                      className="flex min-h-[40px] min-w-0 flex-1 items-center gap-1.5 text-left cursor-pointer"
-                    >
-                      {isExpanded ? (
-                        <ChevronDown className="h-4 w-4 shrink-0 text-sky-400" />
-                      ) : (
-                        <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+                    <div className="flex min-w-0 flex-1 items-center gap-2">
+                      {selectingMembers && (
+                        <button
+                          type="button"
+                          onClick={() => toggleSelectMember(member.id)}
+                          aria-label={`Chọn ${member.name}`}
+                          className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition-colors cursor-pointer ${
+                            memberChecked
+                              ? "border-sky-400 bg-sky-500 text-slate-950"
+                              : "border-slate-600 bg-[#060B16]"
+                          }`}
+                        >
+                          {memberChecked && <Check className="h-3.5 w-3.5" />}
+                        </button>
                       )}
-                      <div className="min-w-0">
-                        <div className="truncate text-sm font-semibold text-slate-100">
-                          {member.name}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          selectingMembers
+                            ? toggleSelectMember(member.id)
+                            : toggleExpand(member.id)
+                        }
+                        className="flex min-h-[40px] min-w-0 flex-1 items-center gap-1.5 text-left cursor-pointer"
+                      >
+                        {isExpanded ? (
+                          <ChevronDown className="h-4 w-4 shrink-0 text-sky-400" />
+                        ) : (
+                          <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+                        )}
+                        <div className="min-w-0">
+                          <div className="truncate text-sm font-semibold text-slate-100">
+                            {member.name}
+                          </div>
+                          <div className="text-[11px] text-slate-400 tabular-nums">
+                            {memberLogs.length} đợt nợ · Đã trả{" "}
+                            <span className="text-emerald-300">
+                              {formatVND(member.paid_amount)}
+                            </span>
+                          </div>
                         </div>
-                        <div className="text-[11px] text-slate-400 tabular-nums">
-                          {memberLogs.length} đợt nợ · Đã trả{" "}
-                          <span className="text-emerald-300">
-                            {formatVND(member.paid_amount)}
-                          </span>
-                        </div>
-                      </div>
-                    </button>
+                      </button>
+                    </div>
 
                     <div className="shrink-0 text-right tabular-nums">
                       {member.remaining_debt > 0 ? (
@@ -939,16 +1241,36 @@ export function AdminCapitalPanel({
                   const isExpanded = Boolean(expandedIds[member.id]);
                   const isConfirmingDel = confirmDeleteId === member.id;
                   const isDeleting = deletingId === member.id;
+                  const memberChecked = selectedMemberIds.includes(member.id);
 
                   return (
                     <Fragment key={member.id}>
                       <tr
                         className={`transition-colors ${
-                          isExpanded ? "bg-[#131D33]/70" : "hover:bg-[#131D33]/40"
+                          selectingMembers && memberChecked
+                            ? "bg-sky-500/10"
+                            : isExpanded
+                              ? "bg-[#131D33]/70"
+                              : "hover:bg-[#131D33]/40"
                         }`}
                       >
                         <td className="px-4 py-3 text-xs text-slate-400 tabular-nums">
-                          {idx + 1}
+                          {selectingMembers ? (
+                            <button
+                              type="button"
+                              onClick={() => toggleSelectMember(member.id)}
+                              aria-label={`Chọn ${member.name}`}
+                              className={`inline-flex h-5 w-5 items-center justify-center rounded border transition-colors cursor-pointer ${
+                                memberChecked
+                                  ? "border-sky-400 bg-sky-500 text-slate-950"
+                                  : "border-slate-600 bg-[#060B16]"
+                              }`}
+                            >
+                              {memberChecked && <Check className="h-3.5 w-3.5" />}
+                            </button>
+                          ) : (
+                            idx + 1
+                          )}
                         </td>
                         <td className="px-4 py-3">
                           <button

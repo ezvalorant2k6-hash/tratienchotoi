@@ -3,6 +3,7 @@ import {
   detectSheetConfig,
   extractRowsWithConfig,
   fetchAndParseGoogleSheet,
+  resolveSheetDateOrder,
 } from "@/lib/google-sheet";
 import type { SheetColumnConfig } from "@/types/fund";
 
@@ -24,12 +25,14 @@ export async function POST(req: NextRequest) {
     const { rows } = await fetchAndParseGoogleSheet(sheetUrl);
     const detected = detectSheetConfig(rows);
     const activeConfig = body.customConfig ?? detected.config;
-    const headers = rows[activeConfig.headerRow] ?? detected.headers;
     const extracted = extractRowsWithConfig(rows, activeConfig);
+    const detectedDateOrder = resolveSheetDateOrder(rows, activeConfig);
 
     return NextResponse.json({
-      headers,
+      headers: detected.headers,
+      columnCount: detected.columnCount,
       detectedConfig: activeConfig,
+      detectedDateOrder,
       previewItems: extracted.slice(0, 6),
       totalValidRows: extracted.length,
     });

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
-  appendFundAuditLog,
+  appendFundAuditLogsBatch,
   computeCapitalMemberSummaries,
   getFundBySlug,
   listCapitalDebtLogs,
@@ -8,6 +8,7 @@ import {
   listFundAuditLogs,
   listSubmissionsByFundId,
   undoCapitalDebtLog,
+  undoCapitalDebtLogsBulk,
   verifyAdminToken,
 } from "@/lib/storage";
 
@@ -36,32 +37,59 @@ export async function POST(
       );
     }
 
-    const body = (await req.json()) as { logId?: string };
-    const logId = String(body.logId ?? "").trim();
-    if (!logId) {
+    const body = (await req.json()) as { logId?: string; logIds?: string[] };
+    const logIds = Array.isArray(body.logIds)
+      ? body.logIds.map((id) => String(id).trim()).filter(Boolean)
+      : body.logId
+        ? [String(body.logId).trim()].filter(Boolean)
+        : [];
+
+    if (logIds.length === 0) {
       return NextResponse.json(
         { error: "Thiếu mã đợt nợ cần hoàn tác." },
         { status: 400 }
       );
     }
 
-    const result = await undoCapitalDebtLog(fund.id, memberId, logId);
-    if (!result) {
-      return NextResponse.json(
-        { error: "Đợt nợ này đã được hoàn tác trước đó hoặc không tồn tại." },
-        { status: 404 }
-      );
+    let memberName: string;
+    let undoneLogsList;
+    let memberObj;
+
+    if (logIds.length === 1) {
+      const result = await undoCapitalDebtLog(fund.id, memberId, logIds[0]);
+      if (!result) {
+        return NextResponse.json(
+          { error: "Đợt nợ này đã được hoàn tác trước đó hoặc không tồn tại." },
+          { status: 404 }
+        );
+      }
+      memberObj = result.member;
+      memberName = result.member.name;
+      undoneLogsList = [result.undoneLog];
+    } else {
+      const result = await undoCapitalDebtLogsBulk(fund.id, memberId, logIds);
+      if (!result) {
+        return NextResponse.json(
+          { error: "Không tìm thấy các đợt nợ cần hoàn tác." },
+          { status: 404 }
+        );
+      }
+      memberObj = result.member;
+      memberName = result.member.name;
+      undoneLogsList = result.undoneLogs;
     }
 
-    await appendFundAuditLog({
-      fund_id: fund.id,
-      action: "undo_debt",
-      target_name: result.member.name,
-      amount: -result.undoneLog.delta_amount,
-      detail: result.undoneLog.note
-        ? `Hoàn tác: ${result.undoneLog.note}`
-        : "Hoàn tác điều chỉnh công nợ",
-    });
+    await appendFundAuditLogsBatch(
+      undoneLogsList.map((undoneLog) => ({
+        fund_id: fund.id,
+        action: "undo_debt",
+        target_name: memberName,
+        amount: -undoneLog.delta_amount,
+        detail: undoneLog.note
+          ? `Hoàn tác: ${undoneLog.note}`
+          : "Hoàn tác điều chỉnh công nợ",
+      }))
+    );
 
     const [members, submissions, debtLogs, auditLogs] = await Promise.all([
       listCapitalMembers(fund.id),
@@ -71,8 +99,9 @@ export async function POST(
     ]);
 
     return NextResponse.json({
-      member: result.member,
-      undoneLog: result.undoneLog,
+      member: memberObj,
+      undoneLog: undoneLogsList[0],
+      undoneCount: undoneLogsList.length,
       capitalMembers: computeCapitalMemberSummaries(members, submissions),
       debtLogs,
       auditLogs,
