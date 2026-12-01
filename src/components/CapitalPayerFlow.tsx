@@ -413,7 +413,7 @@ export function CapitalPayerFlow({
                   Tổng còn nợ: {formatVND(selectedMember.remaining_debt)}
                 </span>
               </div>
-              <div className="mt-1 text-2xl font-bold text-white">
+              <div className="mt-1 text-2xl font-bold text-slate-50">
                 <NumberTicker value={amountToPay} formatValue={formatVND} />
               </div>
             </div>

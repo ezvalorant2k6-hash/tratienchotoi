@@ -449,7 +449,7 @@ export function PayerStepForm({
                               paid
                                 ? "cursor-not-allowed border-slate-800/60 bg-[#091020]/50 text-slate-500"
                                 : selected
-                                  ? "border-sky-400 bg-sky-500/20 font-semibold text-white shadow-xs"
+                                  ? "border-sky-400 bg-sky-500/20 font-semibold text-slate-50 shadow-xs"
                                   : "border-slate-800 bg-[#091020] text-slate-200 hover:border-sky-400/50 hover:bg-[#16223A]"
                             }`}
                           >

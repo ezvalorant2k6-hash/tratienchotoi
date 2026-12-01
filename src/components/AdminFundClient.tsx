@@ -55,6 +55,7 @@ import { StatusBadge } from "./FundSummaryTable";
 import { ModalDialog } from "./ModalDialog";
 import { AdminAccessModal } from "./AdminAccessModal";
 import { AuthButton } from "./AuthButton";
+import { ThemeToggle } from "./ThemeToggle";
 
 interface AdminFundClientProps {
   initialFund: PublicFund;
@@ -589,6 +590,7 @@ export function AdminFundClient({
               />
               <span className="hidden sm:inline">Làm mới</span>
             </button>
+            <ThemeToggle />
             <AuthButton />
           </div>
         </div>

@@ -23,6 +23,7 @@ import { CapitalPayerFlow } from "./CapitalPayerFlow";
 import { FundSummaryTable } from "./FundSummaryTable";
 import { PayerStepForm } from "./PayerStepForm";
 import { StickyQrCard } from "./StickyQrCard";
+import { ThemeToggle } from "./ThemeToggle";
 
 interface PublicFundClientProps {
   initialFund: PublicFund;
@@ -217,10 +218,11 @@ export function PublicFundClient({
           </Link>
 
           <div className="flex items-center gap-2">
+            <ThemeToggle />
             {savedAdminToken && (
               <Link
                 href={`/f/${fund.slug}/admin?token=${savedAdminToken}`}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-[#0F172A] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-[#16223A]"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-800 bg-[#0F172A] px-2.5 py-2 text-xs font-medium text-slate-200 transition-colors duration-200 hover:bg-[#16223A]"
               >
                 <Lock className="h-3.5 w-3.5 text-slate-400" />
                 <span>Quản trị</span>
@@ -229,7 +231,7 @@ export function PublicFundClient({
             <button
               type="button"
               onClick={handleCopyPublicLink}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-[#0F172A] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-[#16223A] active:scale-[0.98]"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-800 bg-[#0F172A] px-2.5 py-2 text-xs font-medium text-slate-200 transition-colors duration-200 hover:bg-[#16223A] active:scale-[0.98] cursor-pointer"
             >
               {copiedLink ? (
                 <>

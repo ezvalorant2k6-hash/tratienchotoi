@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ExternalLink, Loader2, Lock } from "lucide-react";
 import { AuthButton } from "@/components/AuthButton";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { authFetch } from "@/lib/supabase-browser";
 import { useAuthSession } from "@/lib/use-auth-session";
 
@@ -80,6 +81,7 @@ export function AdminAccessGate({
         )}
 
         <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+          <ThemeToggle />
           {enabled && !loading && <AuthButton />}
           <Link
             href={`/f/${slug}`}

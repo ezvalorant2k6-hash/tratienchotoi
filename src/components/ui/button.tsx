@@ -8,9 +8,9 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-sky-500 text-slate-950 shadow-sm shadow-sky-500/20 hover:bg-sky-400",
+          "btn-primary-cta bg-sky-500 text-slate-950 shadow-sm shadow-sky-500/20 hover:bg-sky-400",
         emerald:
-          "bg-emerald-500 text-slate-950 shadow-sm shadow-emerald-500/20 hover:bg-emerald-400",
+          "btn-emerald-cta bg-emerald-500 text-slate-950 shadow-sm shadow-emerald-500/20 hover:bg-emerald-400",
         destructive:
           "bg-rose-500/15 text-rose-300 border border-rose-500/35 hover:bg-rose-500/25 hover:text-rose-200",
         outline:

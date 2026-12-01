@@ -4,6 +4,7 @@ import { CreateFundForm } from "@/components/CreateFundForm";
 import { HeroAssistant } from "@/components/HeroAssistant";
 import { AuthButton } from "@/components/AuthButton";
 import { MyFundsPanel } from "@/components/MyFundsPanel";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 export default function HomePage() {
   return (
@@ -32,6 +33,7 @@ export default function HomePage() {
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
               <span>Nhanh gọn · Minh bạch</span>
             </span>
+            <ThemeToggle />
             <AuthButton />
           </div>
         </div>

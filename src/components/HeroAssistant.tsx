@@ -28,7 +28,7 @@ export function HeroAssistant() {
 
           <h1 className="text-lg font-semibold tracking-tight text-slate-50 sm:text-2xl">
             Thu tiền gọn gàng,{" "}
-            <span className="bg-gradient-to-r from-sky-400 to-emerald-400 bg-clip-text text-transparent">
+            <span className="hero-accent-gradient bg-gradient-to-r from-sky-400 to-emerald-400 bg-clip-text text-transparent">
               rõ ràng từng khoản.
             </span>
           </h1>
