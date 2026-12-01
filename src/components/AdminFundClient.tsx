@@ -549,7 +549,9 @@ export function AdminFundClient({
             <button
               type="button"
               onClick={() => setAdminsOpen(true)}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-700/80 bg-[#0F172A] px-3 py-2 text-xs font-medium text-slate-200 hover:border-emerald-400/40 hover:bg-[#131D33] cursor-pointer"
+              title="Quản trị viên"
+              aria-label="Quản trị viên"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-700/80 bg-[#0F172A] px-3 py-2 text-xs font-medium text-slate-200 transition-colors duration-200 hover:border-emerald-400/40 hover:bg-[#131D33] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 cursor-pointer"
             >
               <UsersRound className="h-3.5 w-3.5 text-emerald-400" />
               <span className="hidden sm:inline">Quản trị viên</span>
@@ -557,7 +559,7 @@ export function AdminFundClient({
             <button
               type="button"
               onClick={() => setAuditLogOpen(true)}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-700/80 bg-[#0F172A] px-3 py-2 text-xs font-medium text-slate-200 hover:border-sky-400/40 hover:bg-[#131D33] cursor-pointer"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-700/80 bg-[#0F172A] px-3 py-2 text-xs font-medium text-slate-200 transition-colors duration-200 hover:border-sky-400/40 hover:bg-[#131D33] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 cursor-pointer"
             >
               <History className="h-3.5 w-3.5 text-sky-400" />
               <span>Nhật ký</span>
@@ -569,7 +571,7 @@ export function AdminFundClient({
             </button>
             <Link
               href={`/f/${fund.slug}`}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-700/80 bg-[#0F172A] px-3 py-2 text-xs font-medium text-slate-200 hover:bg-[#131D33]"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-700/80 bg-[#0F172A] px-3 py-2 text-xs font-medium text-slate-200 transition-colors duration-200 hover:bg-[#131D33] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70"
             >
               <span>Trang công khai</span>
               <ExternalLink className="h-3 w-3" />
@@ -578,7 +580,9 @@ export function AdminFundClient({
               type="button"
               onClick={handleRefresh}
               disabled={refreshing}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-700/80 bg-[#0F172A] px-3 py-2 text-xs font-medium text-slate-300 hover:bg-[#131D33] hover:text-white cursor-pointer"
+              title="Làm mới"
+              aria-label="Làm mới"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-700/80 bg-[#0F172A] px-3 py-2 text-xs font-medium text-slate-300 transition-colors duration-200 hover:bg-[#131D33] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 cursor-pointer"
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}

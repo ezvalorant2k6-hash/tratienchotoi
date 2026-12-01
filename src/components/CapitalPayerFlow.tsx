@@ -7,6 +7,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertCircle,
   ArrowLeft,
+  Calendar,
   Check,
   CheckCircle2,
   ImagePlus,
@@ -467,12 +468,16 @@ export function CapitalPayerFlow({
                               {checked && <Check className="h-3 w-3" />}
                             </span>
                             <div className="min-w-0">
-                              <div className="truncate font-medium">
-                                {batch.batch_date
-                                  ? `${formatBatchDateVN(batch.batch_date)} · ${
-                                      batch.note || "Đợt ghi nợ"
-                                    }`
-                                  : batch.note || "Đợt ghi nợ"}
+                              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                                {batch.batch_date && (
+                                  <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-sky-400/25 bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-medium text-sky-200 tabular-nums">
+                                    <Calendar className="h-3 w-3 shrink-0 text-sky-400" />
+                                    <span>{formatBatchDateVN(batch.batch_date)}</span>
+                                  </span>
+                                )}
+                                <span className="truncate font-medium text-slate-100">
+                                  {batch.note || "Đợt ghi nợ"}
+                                </span>
                               </div>
                               {!batch.batch_date && (
                                 <div className="text-[10px] text-slate-500 tabular-nums">

@@ -215,7 +215,7 @@ export function AdminAuditLogModal({
                     <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-slate-400">
                       <div className="flex min-w-0 flex-wrap items-center gap-2">
                         {log.detail && (
-                          <span className="truncate">{log.detail}</span>
+                          <span className="break-words text-slate-300">{log.detail}</span>
                         )}
                         {log.actor_email && (
                           <span className="inline-flex items-center rounded-md border border-slate-700/80 bg-slate-800/70 px-1.5 py-0.5 text-[10px] text-slate-300">

@@ -2,6 +2,7 @@
 
 import { Fragment, useMemo, useState } from "react";
 import {
+  Calendar,
   Check,
   ChevronDown,
   ChevronRight,
@@ -647,8 +648,9 @@ export function AdminCapitalPanel({
                       {formatVND(log.delta_amount)}
                     </span>
                     {log.batch_date && (
-                      <span className="rounded-md border border-slate-700/80 bg-slate-800/80 px-1.5 py-0.5 text-[10px] font-medium text-slate-200 tabular-nums">
-                        {formatBatchDateVN(log.batch_date)}
+                      <span className="inline-flex items-center gap-1 rounded-md border border-sky-400/25 bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-medium text-sky-200 tabular-nums">
+                        <Calendar className="h-3 w-3 shrink-0 text-sky-400" />
+                        <span>{formatBatchDateVN(log.batch_date)}</span>
                       </span>
                     )}
                     <span className="text-slate-200">
@@ -667,14 +669,16 @@ export function AdminCapitalPanel({
                     )}
                   </div>
                   <div className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
-                    {formatDateTimeVN(log.created_at)}
+                    {log.batch_date
+                      ? `Ghi nhận: ${formatDateTimeVN(log.created_at)}`
+                      : formatDateTimeVN(log.created_at)}
                   </div>
                 </div>
 
                 <button
                   type="button"
                   onClick={() => void handleUndoDebt(member.id, log.id)}
-                  className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-slate-700 bg-[#091020] px-2.5 py-1 text-[11px] font-medium text-slate-300 transition hover:border-sky-400/50 hover:text-sky-300 cursor-pointer"
+                  className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-700 bg-[#091020] px-2.5 py-1 text-[11px] font-medium text-slate-300 transition-colors duration-200 hover:border-sky-400/50 hover:text-sky-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 cursor-pointer"
                 >
                   <RotateCcw className="h-3 w-3" />
                   <span>Hoàn tác</span>

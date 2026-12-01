@@ -227,14 +227,14 @@ export function AdminAccessModal({
                           type="button"
                           disabled={busy}
                           onClick={() => void handleRemove(a.email)}
-                          className="min-h-[34px] rounded-lg bg-rose-600 px-2.5 text-[11px] font-medium text-white hover:bg-rose-500 cursor-pointer"
+                          className="min-h-[38px] rounded-lg bg-rose-600 px-3 text-[11px] font-medium text-white transition-colors duration-200 hover:bg-rose-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/70 cursor-pointer"
                         >
                           Gỡ &amp; đổi link
                         </button>
                         <button
                           type="button"
                           onClick={() => setConfirmRemove(null)}
-                          className="min-h-[34px] rounded-lg border border-slate-700 px-2.5 text-[11px] text-slate-300 cursor-pointer"
+                          className="min-h-[38px] rounded-lg border border-slate-700 px-3 text-[11px] text-slate-300 transition-colors duration-200 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 cursor-pointer"
                         >
                           Hủy
                         </button>
@@ -244,7 +244,7 @@ export function AdminAccessModal({
                         type="button"
                         onClick={() => setConfirmRemove(a.email)}
                         aria-label={`Gỡ ${a.email}`}
-                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-800 text-slate-400 hover:border-rose-500/40 hover:text-rose-300 cursor-pointer"
+                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-800 text-slate-400 transition-colors duration-200 hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/70 cursor-pointer"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -269,15 +269,19 @@ export function AdminAccessModal({
             <label className="block font-medium text-slate-300">
               Mời đồng quản trị bằng Gmail
             </label>
-            <div className="flex gap-2">
+            <div className="flex flex-col gap-2 sm:flex-row">
               <input
                 type="email"
                 value={inviteEmail}
                 onChange={(e) => setInviteEmail(e.target.value)}
                 placeholder="ten@gmail.com"
-                className="min-h-[42px] flex-1 rounded-xl border border-slate-700 bg-[#091020] px-3.5 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                className="min-h-[42px] min-w-0 flex-1 rounded-xl border border-slate-700 bg-[#091020] px-3.5 py-2 text-sm text-slate-100 placeholder:text-slate-500 transition-colors duration-200 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
               />
-              <Button type="submit" disabled={busy || !inviteEmail.trim()}>
+              <Button
+                type="submit"
+                disabled={busy || !inviteEmail.trim()}
+                className="min-h-[42px] shrink-0"
+              >
                 <UserPlus className="h-4 w-4" />
                 <span>Mời</span>
               </Button>

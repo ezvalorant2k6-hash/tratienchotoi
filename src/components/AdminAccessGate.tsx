@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2 } from "lucide-react";
+import { ExternalLink, Loader2, Lock } from "lucide-react";
 import { AuthButton } from "@/components/AuthButton";
 import { authFetch } from "@/lib/supabase-browser";
 import { useAuthSession } from "@/lib/use-auth-session";
@@ -52,8 +52,11 @@ export function AdminAccessGate({
   }, [session, slug, router]);
 
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center bg-[#060B16] px-4 text-center">
-      <div className="max-w-sm space-y-3 rounded-2xl border border-slate-700/60 bg-[#0F172A] p-6 shadow-lg shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+    <div className="flex min-h-dvh flex-col items-center justify-center bg-[#060B16] bg-dot-pattern px-4 text-center">
+      <div className="w-full max-w-sm space-y-3.5 rounded-2xl border border-slate-700/60 bg-[#0F172A]/95 p-6 shadow-xl shadow-black/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+        <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl border border-sky-400/30 bg-sky-500/10 text-sky-400">
+          <Lock className="h-5 w-5" />
+        </div>
         <h1 className="text-base font-semibold text-slate-100">
           {reason === "missing"
             ? "Cần link quản trị hoặc đăng nhập"
@@ -71,7 +74,7 @@ export function AdminAccessGate({
           </p>
         )}
         {denied && (
-          <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+          <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
             {denied}
           </p>
         )}
@@ -80,9 +83,10 @@ export function AdminAccessGate({
           {enabled && !loading && <AuthButton />}
           <Link
             href={`/f/${slug}`}
-            className="inline-flex min-h-[36px] items-center rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 px-4 py-2 text-xs font-medium text-white"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 px-4 py-2 text-xs font-medium text-white transition-colors duration-200 hover:from-blue-500 hover:to-sky-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70"
           >
-            Mở trang công khai
+            <span>Mở trang công khai</span>
+            <ExternalLink className="h-3.5 w-3.5" />
           </Link>
         </div>
       </div>
