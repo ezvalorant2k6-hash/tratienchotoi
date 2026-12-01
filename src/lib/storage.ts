@@ -3,6 +3,7 @@ import fs from "fs/promises";
 import path from "path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { isProofExpired, PROOF_RETENTION_MS } from "@/lib/retention";
+import { getActorEmailFromContext } from "@/lib/auth";
 import {
   extractRowsWithConfig,
   fetchAndParseGoogleSheet,
@@ -16,6 +17,8 @@ import type {
   CapitalMemberSummary,
   Fund,
   FundAuditLog,
+  FundAdmin,
+  FundAdminRole,
   FundMode,
   MemberContactInput,
   PublicCapitalDebtBatch,
@@ -1608,6 +1611,7 @@ export async function appendFundAuditLog(input: {
     target_name: input.target_name ?? null,
     amount: input.amount ?? null,
     detail: input.detail?.trim() ? input.detail.trim().slice(0, 200) : null,
+    actor_email: await getActorEmailFromContext(),
     created_at: new Date().toISOString(),
   };
 
@@ -2048,4 +2052,135 @@ export async function syncAllDueGoogleSheets(
   }
 
   return { checked: targetFunds.length, synced, failed };
+}
+
+// ---------------------------------------------------------------------------
+// Quản trị viên (đăng nhập Google TÙY CHỌN) — chỉ dùng khi đã cấu hình Supabase
+// ---------------------------------------------------------------------------
+
+function requireSupabaseForAdmins(): SupabaseClient {
+  if (!isSupabaseConfigured()) {
+    throw new Error("Tính năng tài khoản cần kết nối Supabase.");
+  }
+  return getSupabaseAdmin();
+}
+
+export async function listFundAdmins(fundId: string): Promise<FundAdmin[]> {
+  if (!isSupabaseConfigured()) return [];
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("fund_admins")
+    .select("*")
+    .eq("fund_id", fundId)
+    .order("created_at", { ascending: true });
+  if (error || !data) return [];
+  return data as FundAdmin[];
+}
+
+export async function getFundAdminRole(
+  fundId: string,
+  email: string
+): Promise<FundAdminRole | null> {
+  if (!isSupabaseConfigured()) return null;
+  const supabase = getSupabaseAdmin();
+  const { data } = await supabase
+    .from("fund_admins")
+    .select("role")
+    .eq("fund_id", fundId)
+    .eq("email", email.trim().toLowerCase())
+    .maybeSingle();
+  return (data?.role as FundAdminRole | undefined) ?? null;
+}
+
+export async function addFundAdmin(
+  fundId: string,
+  email: string,
+  role: FundAdminRole,
+  addedBy: string | null
+): Promise<FundAdmin> {
+  const supabase = requireSupabaseForAdmins();
+  const cleanEmail = email.trim().toLowerCase();
+  const { data, error } = await supabase
+    .from("fund_admins")
+    .upsert(
+      { fund_id: fundId, email: cleanEmail, role, added_by: addedBy },
+      { onConflict: "fund_id,email", ignoreDuplicates: true }
+    )
+    .select()
+    .maybeSingle();
+  if (error) {
+    throw new Error(`Không thể thêm quản trị viên: ${error.message}`);
+  }
+  if (data) return data as FundAdmin;
+  const existing = await listFundAdmins(fundId);
+  const found = existing.find((a) => a.email === cleanEmail);
+  if (!found) throw new Error("Không thể thêm quản trị viên.");
+  return found;
+}
+
+export async function removeFundAdmin(
+  fundId: string,
+  email: string
+): Promise<boolean> {
+  const supabase = requireSupabaseForAdmins();
+  const { error } = await supabase
+    .from("fund_admins")
+    .delete()
+    .eq("fund_id", fundId)
+    .eq("email", email.trim().toLowerCase())
+    .neq("role", "owner");
+  return !error;
+}
+
+export interface MyFundSummary {
+  slug: string;
+  title: string;
+  mode: FundMode;
+  created_at: string;
+  role: FundAdminRole;
+  admin_token: string;
+}
+
+export async function listFundsForEmail(
+  email: string
+): Promise<MyFundSummary[]> {
+  if (!isSupabaseConfigured()) return [];
+  const supabase = getSupabaseAdmin();
+  const { data: rows } = await supabase
+    .from("fund_admins")
+    .select("fund_id, role")
+    .eq("email", email.trim().toLowerCase());
+  if (!rows || rows.length === 0) return [];
+
+  const roleByFund = new Map<string, FundAdminRole>(
+    rows.map((r) => [r.fund_id as string, r.role as FundAdminRole])
+  );
+  const { data: funds } = await supabase
+    .from("funds")
+    .select("id, slug, title, mode, created_at, admin_token")
+    .in("id", Array.from(roleByFund.keys()))
+    .order("created_at", { ascending: false });
+
+  return (funds ?? []).map((f) => ({
+    slug: f.slug as string,
+    title: f.title as string,
+    mode: ((f.mode as FundMode) ?? "fixed") as FundMode,
+    created_at: f.created_at as string,
+    role: roleByFund.get(f.id as string) ?? "admin",
+    admin_token: f.admin_token as string,
+  }));
+}
+
+/** Đổi mã bí mật của link quản trị (dùng khi gỡ quyền một quản trị viên). */
+export async function rotateFundAdminToken(fundId: string): Promise<string> {
+  const supabase = requireSupabaseForAdmins();
+  const newToken = generateAdminToken();
+  const { error } = await supabase
+    .from("funds")
+    .update({ admin_token: newToken })
+    .eq("id", fundId);
+  if (error) {
+    throw new Error(`Không thể đổi mã link quản trị: ${error.message}`);
+  }
+  return newToken;
 }

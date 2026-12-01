@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatDateTimeVN, formatVND, normalizeName } from "@/lib/vietnamese";
+import { authFetch } from "@/lib/supabase-browser";
 import { Button } from "@/components/ui/button";
 import { GoogleSheetConfigurator } from "@/components/GoogleSheetConfigurator";
 import { ModalDialog } from "@/components/ModalDialog";
@@ -150,7 +151,7 @@ export function AdminCapitalPanel({
     if (savingEmail) return;
     setSavingEmail(true);
     try {
-      const res = await fetch(
+      const res = await authFetch(
         `/api/funds/${slug}/members/${memberId}?token=${encodeURIComponent(
           adminToken
         )}`,
@@ -195,7 +196,7 @@ export function AdminCapitalPanel({
 
     setSyncingSheet(true);
     try {
-      const res = await fetch(
+      const res = await authFetch(
         `/api/funds/${slug}/sheet-sync?token=${encodeURIComponent(adminToken)}`,
         {
           method: "POST",
@@ -244,7 +245,7 @@ export function AdminCapitalPanel({
     if (savingSlots) return;
     setSavingSlots(true);
     try {
-      const res = await fetch(
+      const res = await authFetch(
         `/api/funds/${slug}/slots?token=${encodeURIComponent(adminToken)}`,
         {
           method: "PUT",
@@ -294,7 +295,7 @@ export function AdminCapitalPanel({
 
   const handleUndoDebt = async (memberId: string, logId: string) => {
     try {
-      const res = await fetch(
+      const res = await authFetch(
         `/api/funds/${slug}/members/${memberId}/debt/undo?token=${encodeURIComponent(
           adminToken
         )}`,
@@ -321,7 +322,7 @@ export function AdminCapitalPanel({
 
   const handleRestoreMember = async (memberId: string, name: string) => {
     try {
-      const res = await fetch(
+      const res = await authFetch(
         `/api/funds/${slug}/members/${memberId}/restore?token=${encodeURIComponent(
           adminToken
         )}`,
@@ -358,7 +359,7 @@ export function AdminCapitalPanel({
     try {
       const targetId = adjustTarget.id;
       const targetName = adjustTarget.name;
-      const res = await fetch(
+      const res = await authFetch(
         `/api/funds/${slug}/members/${targetId}/debt?token=${encodeURIComponent(
           adminToken
         )}`,
@@ -414,7 +415,7 @@ export function AdminCapitalPanel({
     if (addedIds.length === 0) return;
     try {
       for (const id of addedIds) {
-        await fetch(
+        await authFetch(
           `/api/funds/${slug}/members/${id}?token=${encodeURIComponent(
             adminToken
           )}&undo=1`,
@@ -438,7 +439,7 @@ export function AdminCapitalPanel({
 
     setSavingAdd(true);
     try {
-      const res = await fetch(
+      const res = await authFetch(
         `/api/funds/${slug}/members?token=${encodeURIComponent(adminToken)}`,
         {
           method: "POST",
@@ -493,7 +494,7 @@ export function AdminCapitalPanel({
     if (deletingId) return;
     setDeletingId(memberId);
     try {
-      const res = await fetch(
+      const res = await authFetch(
         `/api/funds/${slug}/members/${memberId}?token=${encodeURIComponent(
           adminToken
         )}`,

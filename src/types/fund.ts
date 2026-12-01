@@ -28,7 +28,9 @@ export type AuditLogAction =
   | "undo_submission"
   | "update_slots"
   | "sync_sheet"
-  | "update_fund";
+  | "update_fund"
+  | "add_admin"
+  | "remove_admin";
 
 export interface FundAuditLog {
   id: string;
@@ -37,6 +39,18 @@ export interface FundAuditLog {
   target_name: string | null;
   amount: number | null;
   detail: string | null;
+  actor_email?: string | null;
+  created_at: string;
+}
+
+export type FundAdminRole = "owner" | "admin";
+
+export interface FundAdmin {
+  id: string;
+  fund_id: string;
+  email: string;
+  role: FundAdminRole;
+  added_by: string | null;
   created_at: string;
 }
 

@@ -21,9 +21,11 @@ import {
   Settings,
   Trash2,
   Users,
+  UsersRound,
 } from "lucide-react";
 import { toast } from "sonner";
 import { compressImageFile } from "@/lib/image-compress";
+import { authFetch } from "@/lib/supabase-browser";
 import {
   formatProofRetentionRemaining,
   isProofExpired,
@@ -49,6 +51,8 @@ import { AdminAuditLogModal } from "./AdminAuditLogModal";
 import { AdminCapitalPanel } from "./AdminCapitalPanel";
 import { StatusBadge } from "./FundSummaryTable";
 import { ModalDialog } from "./ModalDialog";
+import { AdminAccessModal } from "./AdminAccessModal";
+import { AuthButton } from "./AuthButton";
 
 interface AdminFundClientProps {
   initialFund: PublicFund;
@@ -76,6 +80,7 @@ export function AdminFundClient({
   const [debtLogs, setDebtLogs] = useState<CapitalDebtLog[]>(initialDebtLogs);
   const [auditLogs, setAuditLogs] = useState<FundAuditLog[]>(initialAuditLogs);
   const [auditLogOpen, setAuditLogOpen] = useState(false);
+  const [adminsOpen, setAdminsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTitle, setSettingsTitle] = useState(initialFund.title);
   const [settingsDesc, setSettingsDesc] = useState(initialFund.description ?? "");
@@ -143,7 +148,7 @@ export function AdminFundClient({
     const interval = setInterval(async () => {
       attempts += 1;
       try {
-        const res = await fetch(
+        const res = await authFetch(
           `/api/funds/${fund.slug}/admin?token=${encodeURIComponent(
             adminToken
           )}`,
@@ -192,7 +197,7 @@ export function AdminFundClient({
     if (refreshing) return;
     setRefreshing(true);
     try {
-      const res = await fetch(
+      const res = await authFetch(
         `/api/funds/${fund.slug}/admin?token=${encodeURIComponent(adminToken)}`,
         { cache: "no-store" }
       );
@@ -220,7 +225,7 @@ export function AdminFundClient({
     snapshot: { amount_paid: number; ai_status: AiStatus; ai_note: string | null }
   ) => {
     try {
-      const res = await fetch(
+      const res = await authFetch(
         `/api/funds/${fund.slug}/submissions/${subId}?token=${encodeURIComponent(
           adminToken
         )}`,
@@ -248,7 +253,7 @@ export function AdminFundClient({
 
   const handleRestoreSubmission = async (subId: string, payerName: string) => {
     try {
-      const res = await fetch(
+      const res = await authFetch(
         `/api/funds/${fund.slug}/submissions/${subId}/restore?token=${encodeURIComponent(
           adminToken
         )}`,
@@ -276,7 +281,7 @@ export function AdminFundClient({
   const handleManualApprove = async (sub: AdminSubmission) => {
     setBusyId(sub.id);
     try {
-      const res = await fetch(
+      const res = await authFetch(
         `/api/funds/${fund.slug}/submissions/${sub.id}?token=${encodeURIComponent(
           adminToken
         )}`,
@@ -318,7 +323,7 @@ export function AdminFundClient({
 
     setBusyId(sub.id);
     try {
-      const res = await fetch(
+      const res = await authFetch(
         `/api/funds/${fund.slug}/submissions/${sub.id}?token=${encodeURIComponent(
           adminToken
         )}`,
@@ -361,7 +366,7 @@ export function AdminFundClient({
   const handleDelete = async (subId: string) => {
     setBusyId(subId);
     try {
-      const res = await fetch(
+      const res = await authFetch(
         `/api/funds/${fund.slug}/submissions/${subId}?token=${encodeURIComponent(
           adminToken
         )}`,
@@ -421,7 +426,7 @@ export function AdminFundClient({
         body.append("qrFile", compressedQr);
       }
 
-      const res = await fetch(
+      const res = await authFetch(
         `/api/funds/${fund.slug}?token=${encodeURIComponent(adminToken)}`,
         {
           method: "PATCH",
@@ -456,7 +461,7 @@ export function AdminFundClient({
     setDeletingFund(true);
     setDeleteFundError(null);
     try {
-      const res = await fetch(
+      const res = await authFetch(
         `/api/funds/${fund.slug}?token=${encodeURIComponent(adminToken)}`,
         { method: "DELETE" }
       );
@@ -540,7 +545,15 @@ export function AdminFundClient({
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setAdminsOpen(true)}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-700/80 bg-[#0F172A] px-3 py-2 text-xs font-medium text-slate-200 hover:border-emerald-400/40 hover:bg-[#131D33] cursor-pointer"
+            >
+              <UsersRound className="h-3.5 w-3.5 text-emerald-400" />
+              <span className="hidden sm:inline">Quản trị viên</span>
+            </button>
             <button
               type="button"
               onClick={() => setAuditLogOpen(true)}
@@ -572,6 +585,7 @@ export function AdminFundClient({
               />
               <span className="hidden sm:inline">Làm mới</span>
             </button>
+            <AuthButton />
           </div>
         </div>
       </header>
@@ -1239,6 +1253,16 @@ export function AdminFundClient({
           </div>
         </form>
       </ModalDialog>
+
+      <AdminAccessModal
+        open={adminsOpen}
+        onClose={() => setAdminsOpen(false)}
+        slug={fund.slug}
+        adminToken={adminToken}
+        onTokenRotated={(newToken) => {
+          router.replace(`/f/${fund.slug}/admin?token=${newToken}`);
+        }}
+      />
     </div>
   );
 }

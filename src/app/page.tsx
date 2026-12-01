@@ -2,6 +2,8 @@ import Image from "next/image";
 import { ShieldCheck } from "lucide-react";
 import { CreateFundForm } from "@/components/CreateFundForm";
 import { HeroAssistant } from "@/components/HeroAssistant";
+import { AuthButton } from "@/components/AuthButton";
+import { MyFundsPanel } from "@/components/MyFundsPanel";
 
 export default function HomePage() {
   return (
@@ -25,15 +27,19 @@ export default function HomePage() {
               tratienchotoi.vn
             </span>
           </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-            <span>Nhanh gọn · Minh bạch</span>
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300">
+              <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+              <span>Nhanh gọn · Minh bạch</span>
+            </span>
+            <AuthButton />
+          </div>
         </div>
       </header>
 
       <main className="relative mx-auto max-w-3xl px-4 py-5 sm:px-6 sm:py-7">
         <HeroAssistant />
+        <MyFundsPanel />
         <CreateFundForm />
       </main>
     </div>

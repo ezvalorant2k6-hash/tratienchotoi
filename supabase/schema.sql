@@ -71,7 +71,18 @@ create table if not exists public.fund_audit_logs (
   target_name text,
   amount integer,
   detail text,
+  actor_email text,
   created_at timestamptz not null default now()
+);
+
+create table if not exists public.fund_admins (
+  id uuid primary key default gen_random_uuid(),
+  fund_id uuid not null references public.funds(id) on delete cascade,
+  email text not null,
+  role text not null default 'admin',
+  added_by text,
+  created_at timestamptz not null default now(),
+  unique(fund_id, email)
 );
 
 create index if not exists idx_funds_slug on public.funds(slug);
@@ -86,6 +97,8 @@ create index if not exists idx_submissions_fund_id on public.submissions(fund_id
 create index if not exists idx_submissions_member_id on public.submissions(member_id);
 create index if not exists idx_submissions_deleted_at on public.submissions(fund_id, deleted_at);
 create index if not exists idx_fund_audit_logs_fund_id on public.fund_audit_logs(fund_id, created_at desc);
+create index if not exists idx_fund_admins_fund_id on public.fund_admins(fund_id);
+create index if not exists idx_fund_admins_email on public.fund_admins(email);
 
 -- Bật RLS để khóa truy cập trực tiếp từ anon/public; server dùng service_role key để đọc/ghi có kiểm soát.
 alter table public.funds enable row level security;
@@ -93,8 +106,9 @@ alter table public.capital_members enable row level security;
 alter table public.capital_debt_logs enable row level security;
 alter table public.submissions enable row level security;
 alter table public.fund_audit_logs enable row level security;
+alter table public.fund_admins enable row level security;
 
-grant all privileges on table public.funds, public.capital_members, public.capital_debt_logs, public.submissions, public.fund_audit_logs to service_role;
+grant all privileges on table public.funds, public.capital_members, public.capital_debt_logs, public.submissions, public.fund_audit_logs, public.fund_admins to service_role;
 
 -- Storage buckets (qr-codes: public read, payment-proofs: private, chỉ đọc qua signed URL ở trang Admin)
 insert into storage.buckets (id, name, public)

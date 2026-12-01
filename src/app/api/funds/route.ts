@@ -1,6 +1,8 @@
 import { after, NextRequest, NextResponse } from "next/server";
 import { extractQrMetadata, isAiVerificationEnabled } from "@/lib/gemini";
+import { getEmailFromAuthHeader } from "@/lib/auth";
 import {
+  addFundAdmin,
   createFund,
   syncFundFromGoogleSheet,
   toPublicFund,
@@ -156,6 +158,18 @@ export async function POST(req: NextRequest) {
           },
           { status: 422 }
         );
+      }
+    }
+
+    // Đăng nhập là tùy chọn: nếu người tạo đã đăng nhập, gắn họ làm chủ sở hữu đợt thu
+    const creatorEmail = await getEmailFromAuthHeader(
+      req.headers.get("authorization")
+    );
+    if (creatorEmail) {
+      try {
+        await addFundAdmin(fund.id, creatorEmail, "owner", creatorEmail);
+      } catch (err) {
+        console.error("[POST /api/funds] add owner error:", err);
       }
     }
 

@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { compressImageFile } from "@/lib/image-compress";
+import { authFetch } from "@/lib/supabase-browser";
 import {
   formatDateTimeVN,
   formatVND,
@@ -260,7 +261,7 @@ export function CreateFundForm() {
       }
       formData.append("qrFile", compressedQr);
 
-      const res = await fetch("/api/funds", {
+      const res = await authFetch("/api/funds", {
         method: "POST",
         body: formData,
       });

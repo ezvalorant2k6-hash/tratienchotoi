@@ -111,6 +111,18 @@ function getActionMeta(action: AuditLogAction): {
         badgeClass: "border-sky-400/30 bg-sky-500/15 text-sky-300",
         Icon: Settings,
       };
+    case "add_admin":
+      return {
+        label: "Thêm quản trị viên",
+        badgeClass: "border-emerald-400/30 bg-emerald-500/15 text-emerald-300",
+        Icon: UserPlus,
+      };
+    case "remove_admin":
+      return {
+        label: "Gỡ quản trị viên",
+        badgeClass: "border-rose-400/30 bg-rose-500/15 text-rose-300",
+        Icon: UserMinus,
+      };
   }
 }
 
@@ -127,7 +139,12 @@ export function AdminAuditLogModal({
     return logs.filter((log) => {
       const meta = getActionMeta(log.action);
       const haystack = normalizeName(
-        [meta.label, log.target_name ?? "", log.detail ?? ""].join(" ")
+        [
+          meta.label,
+          log.target_name ?? "",
+          log.detail ?? "",
+          log.actor_email ?? "",
+        ].join(" ")
       );
       return haystack.includes(q);
     });
@@ -194,9 +211,18 @@ export function AdminAuditLogModal({
                     </span>
                   </div>
 
-                  {(log.amount !== null || log.detail) && (
+                  {(log.amount !== null || log.detail || log.actor_email) && (
                     <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-slate-400">
-                      <span className="truncate">{log.detail ?? ""}</span>
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        {log.detail && (
+                          <span className="truncate">{log.detail}</span>
+                        )}
+                        {log.actor_email && (
+                          <span className="inline-flex items-center rounded-md border border-slate-700/80 bg-slate-800/70 px-1.5 py-0.5 text-[10px] text-slate-300">
+                            Bởi {log.actor_email}
+                          </span>
+                        )}
+                      </div>
                       {log.amount !== null && log.amount !== undefined && (
                         <span
                           className={`font-semibold tabular-nums ${

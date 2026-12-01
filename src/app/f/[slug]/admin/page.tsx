@@ -15,6 +15,7 @@ import {
 } from "@/lib/storage";
 import { sortByVietnameseLastName } from "@/lib/vietnamese";
 import { AdminFundClient } from "@/components/AdminFundClient";
+import { AdminAccessGate } from "@/components/AdminAccessGate";
 import type { AdminSubmission } from "@/types/fund";
 
 export const dynamic = "force-dynamic";
@@ -50,22 +51,10 @@ export default async function AdminFundPage({
 
   if (!token || !verifyAdminToken(fund, token)) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-[#070D19] px-4 text-center">
-        <div className="max-w-sm rounded-2xl border border-[#1E2D4A] bg-[#0F172A] p-6 space-y-3 shadow-lg">
-          <h1 className="text-base font-semibold text-slate-100">
-            Link quản trị không hợp lệ
-          </h1>
-          <p className="text-xs text-slate-400">
-            Vui lòng mở đúng đường link quản trị bí mật đã được cấp khi tạo đợt thu.
-          </p>
-          <Link
-            href={`/f/${slug}`}
-            className="inline-flex items-center rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 px-4 py-2 text-xs font-medium text-white"
-          >
-            Mở trang công khai
-          </Link>
-        </div>
-      </div>
+      <AdminAccessGate
+        slug={slug}
+        reason={token ? "invalid" : "missing"}
+      />
     );
   }
 
