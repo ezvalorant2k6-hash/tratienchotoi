@@ -13,6 +13,7 @@ export interface SheetExtractedRow {
   email: string | null;
   amount: number;
   note: string | null;
+  batchDate: string | null;
   sheetRowKey: string;
 }
 
@@ -164,6 +165,84 @@ export function parseSheetAmount(raw: string): number {
   return Number.isFinite(val) && val > 0 ? Math.round(val) : 0;
 }
 
+function formatValidIsoDate(
+  year: number,
+  month: number,
+  day: number
+): string | null {
+  if (
+    !Number.isInteger(year) ||
+    !Number.isInteger(month) ||
+    !Number.isInteger(day) ||
+    year < 2000 ||
+    year > 2100 ||
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > 31
+  ) {
+    return null;
+  }
+  const dt = new Date(Date.UTC(year, month - 1, day));
+  if (
+    dt.getUTCFullYear() !== year ||
+    dt.getUTCMonth() !== month - 1 ||
+    dt.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(
+    2,
+    "0"
+  )}`;
+}
+
+/**
+ * Chuẩn hóa ngày từ Google Sheet theo ưu tiên định dạng Việt Nam (DD/MM/YYYY)
+ * sang YYYY-MM-DD để lưu trữ và sắp xếp chính xác.
+ */
+export function parseVietnameseSheetDate(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  // Tách phần ngày nếu ô có kèm giờ (vd "25/11/2026 14:30" hoặc "2026-11-25T14:30:00Z")
+  const dateToken = trimmed.split(/[\sT]+/)[0] ?? "";
+  if (!dateToken) return null;
+
+  const isoMatch = dateToken.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+  if (isoMatch) {
+    return formatValidIsoDate(
+      Number(isoMatch[1]),
+      Number(isoMatch[2]),
+      Number(isoMatch[3])
+    );
+  }
+
+  const vnMatch = dateToken.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$/);
+  if (vnMatch) {
+    const rawYear = Number(vnMatch[3]);
+    const year = vnMatch[3].length === 2 ? 2000 + rawYear : rawYear;
+    return formatValidIsoDate(year, Number(vnMatch[2]), Number(vnMatch[1]));
+  }
+
+  const shortVnMatch = dateToken.match(/^(\d{1,2})[-/.](\d{1,2})$/);
+  if (shortVnMatch) {
+    const currentYear = Number(
+      new Intl.DateTimeFormat("en-US", {
+        timeZone: "Asia/Ho_Chi_Minh",
+        year: "numeric",
+      }).format(new Date())
+    );
+    return formatValidIsoDate(
+      currentYear,
+      Number(shortVnMatch[2]),
+      Number(shortVnMatch[1])
+    );
+  }
+
+  return null;
+}
+
 function isValidEmailLike(value: string): string | null {
   const trimmed = value.trim();
   const match = trimmed.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
@@ -192,6 +271,7 @@ export function detectSheetConfig(rows: string[][]): {
   let amountCol: number | null = null;
   let noteCol: number | null = null;
   let emailCol: number | null = null;
+  let dateCol: number | null = null;
 
   headers.forEach((rawHeader, idx) => {
     const h = normalizeName(rawHeader);
@@ -202,6 +282,16 @@ export function detectSheetConfig(rows: string[][]): {
       (h.includes("email") || h.includes("gmail") || h === "mail")
     ) {
       emailCol = idx;
+      return;
+    }
+    if (
+      dateCol === null &&
+      (h.includes("ngay") ||
+        h.includes("thoi gian") ||
+        h === "date" ||
+        h.includes("created"))
+    ) {
+      dateCol = idx;
       return;
     }
     if (
@@ -257,9 +347,20 @@ export function detectSheetConfig(rows: string[][]): {
       }
     }
   }
+  if (dateCol === null) {
+    for (let c = 0; c < headers.length; c++) {
+      if (c === emailCol || c === nameCol || c === noteCol || c === amountCol) {
+        continue;
+      }
+      if (sampleRows.some((r) => Boolean(parseVietnameseSheetDate(r[c] ?? "")))) {
+        dateCol = c;
+        break;
+      }
+    }
+  }
   if (amountCol === null) {
     for (let c = 0; c < headers.length; c++) {
-      if (c === emailCol || c === nameCol) continue;
+      if (c === emailCol || c === nameCol || c === dateCol) continue;
       const numericHits = sampleRows.filter(
         (r) => parseSheetAmount(r[c] ?? "") >= 1000
       ).length;
@@ -271,7 +372,9 @@ export function detectSheetConfig(rows: string[][]): {
   }
   if (nameCol === null) {
     for (let c = 0; c < headers.length; c++) {
-      if (c === emailCol || c === amountCol || c === noteCol) continue;
+      if (c === emailCol || c === amountCol || c === noteCol || c === dateCol) {
+        continue;
+      }
       const h = normalizeName(headers[c] ?? "");
       if (h === "stt" || h === "#") continue;
       if (sampleRows.some((r) => (r[c] ?? "").trim().length >= 2)) {
@@ -288,6 +391,7 @@ export function detectSheetConfig(rows: string[][]): {
       amountCol: amountCol ?? Math.min(1, Math.max(0, headers.length - 1)),
       noteCol,
       emailCol,
+      dateCol,
     },
     headers,
     sampleRows: sampleRows.slice(0, 3),
@@ -331,6 +435,13 @@ export function extractRowsWithConfig(
         ? isValidEmailLike(row[config.emailCol] ?? "")
         : null;
 
+    const batchDate =
+      config.dateCol !== undefined &&
+      config.dateCol !== null &&
+      config.dateCol >= 0
+        ? parseVietnameseSheetDate(row[config.dateCol] ?? "")
+        : null;
+
     const sheetRowKey = note
       ? `wb:${normName}:${normalizeName(note)}:${amount}`
       : `row:${i}:${normName}:${amount}`;
@@ -341,6 +452,7 @@ export function extractRowsWithConfig(
       email: emailRaw,
       amount,
       note,
+      batchDate,
       sheetRowKey,
     });
   }

@@ -144,7 +144,7 @@ export async function POST(req: NextRequest) {
 
     if (mode === "capital" && fund.sheet_url && fund.sheet_config) {
       try {
-        await syncFundFromGoogleSheet(fund.id);
+        await syncFundFromGoogleSheet(fund.id, { isInitialSync: true });
         const { getFundById } = await import("@/lib/storage");
         const refreshed = await getFundById(fund.id);
         if (refreshed) fund = refreshed;

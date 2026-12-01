@@ -8,7 +8,12 @@ import {
   extractRowsWithConfig,
   fetchAndParseGoogleSheet,
 } from "@/lib/google-sheet";
-import { normalizeName, sortByVietnameseLastName } from "@/lib/vietnamese";
+import {
+  compareDebtBatchesAsc,
+  formatBatchDateVN,
+  normalizeName,
+  sortByVietnameseLastName,
+} from "@/lib/vietnamese";
 import type {
   AiStatus,
   AuditLogAction,
@@ -113,6 +118,7 @@ async function readLocalDb(): Promise<LocalDbSchema> {
       capitalDebtLogs: Array.isArray(parsed.capitalDebtLogs)
         ? parsed.capitalDebtLogs.map((l) => ({
             ...l,
+            batch_date: l.batch_date ?? null,
             sheet_row_key: l.sheet_row_key ?? null,
             paid_submission_id: l.paid_submission_id ?? null,
             deleted_at: l.deleted_at ?? null,
@@ -1138,19 +1144,22 @@ export async function listCapitalDebtLogs(
       .select("*")
       .eq("fund_id", fundId)
       .is("deleted_at", null)
-      .order("created_at", { ascending: false })
-      .limit(250);
+      .order("created_at", { ascending: true })
+      .limit(1000);
     if (memberId) {
       query = query.eq("member_id", memberId);
     }
     const { data, error } = await query;
     if (error || !data) return [];
-    return (data as CapitalDebtLog[]).map((l) => ({
-      ...l,
-      sheet_row_key: l.sheet_row_key ?? null,
-      paid_submission_id: l.paid_submission_id ?? null,
-      deleted_at: l.deleted_at ?? null,
-    }));
+    return (data as CapitalDebtLog[])
+      .map((l) => ({
+        ...l,
+        batch_date: l.batch_date ?? null,
+        sheet_row_key: l.sheet_row_key ?? null,
+        paid_submission_id: l.paid_submission_id ?? null,
+        deleted_at: l.deleted_at ?? null,
+      }))
+      .sort(compareDebtBatchesAsc);
   }
 
   const db = await readLocalDb();
@@ -1163,24 +1172,30 @@ export async function listCapitalDebtLogs(
     )
     .map((l) => ({
       ...l,
+      batch_date: l.batch_date ?? null,
       sheet_row_key: l.sheet_row_key ?? null,
       paid_submission_id: l.paid_submission_id ?? null,
     }))
-    .sort((a, b) => b.created_at.localeCompare(a.created_at))
-    .slice(0, 250);
+    .sort(compareDebtBatchesAsc)
+    .slice(0, 1000);
 }
 
 export async function addCapitalMembers(
   fundId: string,
   entries: Array<string | MemberContactInput>
-): Promise<{ added: CapitalMember[]; skipped: string[]; updatedEmails: number }> {
+): Promise<{
+  added: CapitalMember[];
+  skipped: string[];
+  updatedEmails: number;
+  updatedEmailTargets: Array<{ name: string; email: string }>;
+}> {
   const existing = await listCapitalMembers(fundId);
   const existingByKey = new Map(existing.map((m) => [normalizeName(m.name), m]));
   const seen = new Set(existing.map((m) => normalizeName(m.name)));
   const now = new Date().toISOString();
   const toAdd: CapitalMember[] = [];
   const skipped: string[] = [];
-  const emailUpdates: Array<{ id: string; email: string }> = [];
+  const emailUpdates: Array<{ id: string; name: string; email: string }> = [];
 
   for (const rawEntry of entries) {
     const clean =
@@ -1195,7 +1210,7 @@ export async function addCapitalMembers(
     if (seen.has(key)) {
       const match = existingByKey.get(key);
       if (match && !match.email && email) {
-        emailUpdates.push({ id: match.id, email });
+        emailUpdates.push({ id: match.id, name: match.name, email });
       }
       skipped.push(clean);
       continue;
@@ -1214,10 +1229,14 @@ export async function addCapitalMembers(
   }
 
   if (toAdd.length === 0 && emailUpdates.length === 0) {
-    return { added: [], skipped, updatedEmails: 0 };
+    return { added: [], skipped, updatedEmails: 0, updatedEmailTargets: [] };
   }
 
   const allNames = [...existing, ...toAdd].map((m) => m.name);
+  const updatedEmailTargets = emailUpdates.map(({ name, email }) => ({
+    name,
+    email,
+  }));
 
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseAdmin();
@@ -1252,6 +1271,7 @@ export async function addCapitalMembers(
       added: insertedRows,
       skipped,
       updatedEmails: emailUpdates.length,
+      updatedEmailTargets,
     };
   }
 
@@ -1275,7 +1295,12 @@ export async function addCapitalMembers(
       }
     }
     await writeLocalDb(db);
-    return { added: toAdd, skipped, updatedEmails: emailUpdates.length };
+    return {
+      added: toAdd,
+      skipped,
+      updatedEmails: emailUpdates.length,
+      updatedEmailTargets,
+    };
   });
 }
 
@@ -1597,44 +1622,57 @@ export async function updateFundQuickAmountSlots(
   });
 }
 
-export async function appendFundAuditLog(input: {
+export interface FundAuditLogInput {
   fund_id: string;
   action: AuditLogAction;
   target_name?: string | null;
   amount?: number | null;
   detail?: string | null;
-}): Promise<FundAuditLog> {
-  const record: FundAuditLog = {
+}
+
+export async function appendFundAuditLogsBatch(
+  inputs: FundAuditLogInput[]
+): Promise<FundAuditLog[]> {
+  if (inputs.length === 0) return [];
+  const actorEmail = await getActorEmailFromContext();
+  const baseMs = Date.now();
+  const records: FundAuditLog[] = inputs.map((input, idx) => ({
     id: crypto.randomUUID(),
     fund_id: input.fund_id,
     action: input.action,
     target_name: input.target_name ?? null,
     amount: input.amount ?? null,
     detail: input.detail?.trim() ? input.detail.trim().slice(0, 200) : null,
-    actor_email: await getActorEmailFromContext(),
-    created_at: new Date().toISOString(),
-  };
+    actor_email: actorEmail,
+    created_at: new Date(baseMs + idx).toISOString(),
+  }));
 
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseAdmin();
     const { data, error } = await supabase
       .from("fund_audit_logs")
-      .insert(record)
-      .select()
-      .maybeSingle();
+      .insert(records)
+      .select();
     if (error) {
-      console.error("[storage.appendFundAuditLog] error:", error);
-      return record;
+      console.error("[storage.appendFundAuditLogsBatch] error:", error);
+      return records;
     }
-    return (data as FundAuditLog | null) ?? record;
+    return (data as FundAuditLog[] | null) ?? records;
   }
 
   return withLocalLock(async () => {
     const db = await readLocalDb();
-    db.fundAuditLogs.push(record);
+    db.fundAuditLogs.push(...records);
     await writeLocalDb(db);
-    return record;
+    return records;
   });
+}
+
+export async function appendFundAuditLog(
+  input: FundAuditLogInput
+): Promise<FundAuditLog> {
+  const [created] = await appendFundAuditLogsBatch([input]);
+  return created;
 }
 
 export async function listFundAuditLogs(
@@ -1710,11 +1748,12 @@ export function toPublicCapitalMember(
         l.delta_amount > 0 &&
         !l.paid_submission_id
     )
-    .sort((a, b) => a.created_at.localeCompare(b.created_at))
+    .sort(compareDebtBatchesAsc)
     .map((l) => ({
       id: l.id,
       delta_amount: l.delta_amount,
       note: l.note,
+      batch_date: l.batch_date ?? null,
       created_at: l.created_at,
     }));
 
@@ -1859,7 +1898,10 @@ export async function updateFundSettings(
   });
 }
 
-export async function syncFundFromGoogleSheet(fundId: string): Promise<{
+export async function syncFundFromGoogleSheet(
+  fundId: string,
+  options?: { isInitialSync?: boolean }
+): Promise<{
   addedMembers: number;
   addedBatches: number;
   updatedEmails: number;
@@ -1877,24 +1919,42 @@ export async function syncFundFromGoogleSheet(fundId: string): Promise<{
   const extracted = extractRowsWithConfig(rows, fund.sheet_config);
   const syncedAt = new Date().toISOString();
 
-  // Lấy toàn bộ sheet_row_key đã từng nhập (kể cả đã xóa mềm) để tránh cộng trùng
+  // Lấy toàn bộ sheet_row_key đã từng nhập (kể cả đã xóa mềm) để tránh cộng trùng,
+  // đồng thời ghi nhận những dòng cũ còn thiếu batch_date để điền bù khi bật cột Ngày.
   const existingKeys = new Set<string>();
+  const missingDateLogIdsByKey = new Map<string, string[]>();
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseAdmin();
     const { data: keyRows } = await supabase
       .from("capital_debt_logs")
-      .select("sheet_row_key")
+      .select("id, sheet_row_key, batch_date, deleted_at")
       .eq("fund_id", fundId)
       .not("sheet_row_key", "is", null);
     for (const row of keyRows ?? []) {
-      const k = (row as { sheet_row_key?: string | null }).sheet_row_key;
-      if (k) existingKeys.add(k);
+      const r = row as {
+        id: string;
+        sheet_row_key?: string | null;
+        batch_date?: string | null;
+        deleted_at?: string | null;
+      };
+      if (!r.sheet_row_key) continue;
+      existingKeys.add(r.sheet_row_key);
+      if (!r.deleted_at && !r.batch_date) {
+        const list = missingDateLogIdsByKey.get(r.sheet_row_key) ?? [];
+        list.push(r.id);
+        missingDateLogIdsByKey.set(r.sheet_row_key, list);
+      }
     }
   } else {
     const db = await readLocalDb();
     for (const log of db.capitalDebtLogs) {
       if (log.fund_id === fundId && log.sheet_row_key) {
         existingKeys.add(log.sheet_row_key);
+        if (!log.deleted_at && !log.batch_date) {
+          const list = missingDateLogIdsByKey.get(log.sheet_row_key) ?? [];
+          list.push(log.id);
+          missingDateLogIdsByKey.set(log.sheet_row_key, list);
+        }
       }
     }
   }
@@ -1916,17 +1976,26 @@ export async function syncFundFromGoogleSheet(fundId: string): Promise<{
     Array.from(contactMap.values())
   );
 
-  // Bước 2: Thêm các vận đơn / đợt nợ mới chưa từng sync
+  // Bước 2: Thêm các vận đơn / đợt nợ mới chưa từng sync (+ điền bù ngày nếu dòng cũ chưa có)
   const activeMembers = await listCapitalMembers(fundId);
   const memberByKey = new Map(
     activeMembers.map((m) => [normalizeName(m.name), m])
   );
+  const memberById = new Map(activeMembers.map((m) => [m.id, m]));
 
   const newLogs: CapitalDebtLog[] = [];
   const deltaSumByMemberId = new Map<string, number>();
+  const dateBackfills: Array<{ ids: string[]; batchDate: string }> = [];
 
   for (const item of extracted) {
-    if (existingKeys.has(item.sheetRowKey)) continue;
+    if (existingKeys.has(item.sheetRowKey)) {
+      const targetIds = missingDateLogIdsByKey.get(item.sheetRowKey);
+      if (targetIds?.length && item.batchDate) {
+        dateBackfills.push({ ids: targetIds, batchDate: item.batchDate });
+        missingDateLogIdsByKey.delete(item.sheetRowKey);
+      }
+      continue;
+    }
     existingKeys.add(item.sheetRowKey);
 
     const member = memberByKey.get(normalizeName(item.name));
@@ -1938,6 +2007,7 @@ export async function syncFundFromGoogleSheet(fundId: string): Promise<{
       member_id: member.id,
       delta_amount: item.amount,
       note: item.note,
+      batch_date: item.batchDate ?? null,
       sheet_row_key: item.sheetRowKey,
       paid_submission_id: null,
       deleted_at: null,
@@ -1951,6 +2021,14 @@ export async function syncFundFromGoogleSheet(fundId: string): Promise<{
 
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseAdmin();
+    for (const bf of dateBackfills) {
+      await supabase
+        .from("capital_debt_logs")
+        .update({ batch_date: bf.batchDate })
+        .in("id", bf.ids)
+        .eq("fund_id", fundId);
+    }
+
     if (newLogs.length > 0) {
       const { error: logErr } = await supabase
         .from("capital_debt_logs")
@@ -1976,6 +2054,17 @@ export async function syncFundFromGoogleSheet(fundId: string): Promise<{
   } else {
     await withLocalLock(async () => {
       const db = await readLocalDb();
+      if (dateBackfills.length > 0) {
+        const dateById = new Map<string, string>();
+        for (const bf of dateBackfills) {
+          for (const id of bf.ids) dateById.set(id, bf.batchDate);
+        }
+        db.capitalDebtLogs = db.capitalDebtLogs.map((l) => {
+          const nextDate = dateById.get(l.id);
+          return nextDate ? { ...l, batch_date: nextDate } : l;
+        });
+      }
+
       if (newLogs.length > 0) {
         db.capitalDebtLogs.push(...newLogs);
         db.capitalMembers = db.capitalMembers.map((m) => {
@@ -1998,11 +2087,47 @@ export async function syncFundFromGoogleSheet(fundId: string): Promise<{
     newLogs.length > 0 ||
     memberSync.updatedEmails > 0
   ) {
-    await appendFundAuditLog({
-      fund_id: fundId,
-      action: "sync_sheet",
-      detail: `Đồng bộ Google Sheet: +${memberSync.added.length} người, +${newLogs.length} đợt nợ`,
-    });
+    if (options?.isInitialSync) {
+      await appendFundAuditLog({
+        fund_id: fundId,
+        action: "sync_sheet",
+        detail: `Đồng bộ Google Sheet lần đầu: +${memberSync.added.length} người, +${newLogs.length} đợt nợ`,
+      });
+    } else {
+      const detailedLogs: FundAuditLogInput[] = [];
+      for (const added of memberSync.added) {
+        detailedLogs.push({
+          fund_id: fundId,
+          action: "add_member",
+          target_name: added.name,
+          detail: "Thêm từ Google Sheet",
+        });
+      }
+      for (const upd of memberSync.updatedEmailTargets) {
+        detailedLogs.push({
+          fund_id: fundId,
+          action: "update_member_email",
+          target_name: upd.name,
+          detail: `Cập nhật Gmail từ Sheet: ${upd.email}`,
+        });
+      }
+      for (const log of newLogs) {
+        const memberName = memberById.get(log.member_id)?.name ?? null;
+        const detailParts = [
+          "Từ Sheet",
+          log.batch_date ? formatBatchDateVN(log.batch_date) : null,
+          log.note,
+        ].filter(Boolean);
+        detailedLogs.push({
+          fund_id: fundId,
+          action: "adjust_debt",
+          target_name: memberName,
+          amount: log.delta_amount,
+          detail: detailParts.join(" · "),
+        });
+      }
+      await appendFundAuditLogsBatch(detailedLogs);
+    }
   }
 
   return {

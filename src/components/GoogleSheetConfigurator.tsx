@@ -8,7 +8,7 @@ import {
   Loader2,
   RefreshCw,
 } from "lucide-react";
-import { formatVND } from "@/lib/vietnamese";
+import { formatBatchDateVN, formatVND } from "@/lib/vietnamese";
 import { Button } from "@/components/ui/button";
 import type { SheetColumnConfig } from "@/types/fund";
 
@@ -18,6 +18,7 @@ interface PreviewRow {
   email: string | null;
   amount: number;
   note: string | null;
+  batchDate: string | null;
 }
 
 interface GoogleSheetConfiguratorProps {
@@ -95,7 +96,7 @@ export function GoogleSheetConfigurator({
   };
 
   const handleColumnChange = (
-    field: "nameCol" | "amountCol" | "noteCol" | "emailCol",
+    field: "nameCol" | "amountCol" | "noteCol" | "emailCol" | "dateCol",
     rawValue: string
   ) => {
     if (!config) return;
@@ -257,6 +258,24 @@ export function GoogleSheetConfigurator({
                 ))}
               </select>
             </div>
+
+            <div className="sm:col-span-2">
+              <label className="block text-[11px] font-medium text-slate-400">
+                Cột Ngày vận đơn (DD/MM/YYYY)
+              </label>
+              <select
+                value={config.dateCol ?? ""}
+                onChange={(e) => handleColumnChange("dateCol", e.target.value)}
+                className="mt-1 min-h-[38px] w-full rounded-lg border border-slate-700 bg-[#060B16] px-2.5 py-1.5 text-xs text-slate-100 focus:border-sky-400 focus:outline-none"
+              >
+                <option value="">-- Không chọn --</option>
+                {headers.map((h, idx) => (
+                  <option key={idx} value={idx}>
+                    {h || `Cột ${idx + 1}`}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           {previewItems.length > 0 && (
@@ -264,6 +283,7 @@ export function GoogleSheetConfigurator({
               <table className="w-full border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-slate-800 text-[11px] text-slate-400">
+                    <th className="px-3 py-2">Ngày</th>
                     <th className="px-3 py-2">Họ tên</th>
                     <th className="px-3 py-2">Gmail</th>
                     <th className="px-3 py-2">Vận đơn / Ghi chú</th>
@@ -273,6 +293,9 @@ export function GoogleSheetConfigurator({
                 <tbody className="divide-y divide-slate-800/70">
                   {previewItems.map((row) => (
                     <tr key={row.rowIndex}>
+                      <td className="px-3 py-2 text-slate-400 tabular-nums whitespace-nowrap">
+                        {row.batchDate ? formatBatchDateVN(row.batchDate) : "—"}
+                      </td>
                       <td className="px-3 py-2 font-medium text-slate-100">
                         {row.name}
                       </td>

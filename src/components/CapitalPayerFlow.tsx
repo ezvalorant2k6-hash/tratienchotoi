@@ -17,7 +17,13 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { compressImageFile } from "@/lib/image-compress";
-import { formatDateTimeVN, formatVND, normalizeName } from "@/lib/vietnamese";
+import {
+  compareDebtBatchesAsc,
+  formatBatchDateVN,
+  formatDateTimeVN,
+  formatVND,
+  normalizeName,
+} from "@/lib/vietnamese";
 import { Button } from "@/components/ui/button";
 import { NumberTicker } from "@/components/magic/NumberTicker";
 import type { PublicCapitalMember, PublicSubmission } from "@/types/fund";
@@ -79,7 +85,8 @@ export function CapitalPayerFlow({
   );
 
   const unpaidBatches = useMemo(
-    () => selectedMember?.unpaid_batches ?? [],
+    () =>
+      [...(selectedMember?.unpaid_batches ?? [])].sort(compareDebtBatchesAsc),
     [selectedMember]
   );
 
@@ -461,11 +468,17 @@ export function CapitalPayerFlow({
                             </span>
                             <div className="min-w-0">
                               <div className="truncate font-medium">
-                                {batch.note || "Đợt ghi nợ"}
+                                {batch.batch_date
+                                  ? `${formatBatchDateVN(batch.batch_date)} · ${
+                                      batch.note || "Đợt ghi nợ"
+                                    }`
+                                  : batch.note || "Đợt ghi nợ"}
                               </div>
-                              <div className="text-[10px] text-slate-500 tabular-nums">
-                                {formatDateTimeVN(batch.created_at)}
-                              </div>
+                              {!batch.batch_date && (
+                                <div className="text-[10px] text-slate-500 tabular-nums">
+                                  {formatDateTimeVN(batch.created_at)}
+                                </div>
+                              )}
                             </div>
                           </div>
                           <span className="shrink-0 font-semibold text-amber-300 tabular-nums">

@@ -58,6 +58,7 @@ create table if not exists public.capital_debt_logs (
   member_id uuid not null references public.capital_members(id) on delete cascade,
   delta_amount integer not null check (delta_amount <> 0),
   note text,
+  batch_date text,
   sheet_row_key text,
   paid_submission_id uuid references public.submissions(id) on delete set null,
   deleted_at timestamptz,

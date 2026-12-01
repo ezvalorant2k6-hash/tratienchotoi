@@ -20,7 +20,13 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { formatDateTimeVN, formatVND, normalizeName } from "@/lib/vietnamese";
+import {
+  compareDebtBatchesAsc,
+  formatBatchDateVN,
+  formatDateTimeVN,
+  formatVND,
+  normalizeName,
+} from "@/lib/vietnamese";
 import { authFetch } from "@/lib/supabase-browser";
 import { Button } from "@/components/ui/button";
 import { GoogleSheetConfigurator } from "@/components/GoogleSheetConfigurator";
@@ -112,6 +118,9 @@ export function AdminCapitalPanel({
       const arr = map.get(log.member_id) ?? [];
       arr.push(log);
       map.set(log.member_id, arr);
+    }
+    for (const arr of map.values()) {
+      arr.sort(compareDebtBatchesAsc);
     }
     return map;
   }, [debtLogs]);
@@ -637,6 +646,11 @@ export function AdminCapitalPanel({
                       {log.delta_amount > 0 ? "+" : ""}
                       {formatVND(log.delta_amount)}
                     </span>
+                    {log.batch_date && (
+                      <span className="rounded-md border border-slate-700/80 bg-slate-800/80 px-1.5 py-0.5 text-[10px] font-medium text-slate-200 tabular-nums">
+                        {formatBatchDateVN(log.batch_date)}
+                      </span>
+                    )}
                     <span className="text-slate-200">
                       {log.note || (log.delta_amount > 0 ? "Ghi nợ" : "Giảm nợ")}
                     </span>

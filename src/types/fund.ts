@@ -7,6 +7,7 @@ export interface SheetColumnConfig {
   amountCol: number;
   noteCol: number | null;
   emailCol: number | null;
+  dateCol?: number | null;
 }
 
 export interface MemberContactInput {
@@ -70,6 +71,7 @@ export interface CapitalDebtLog {
   member_id: string;
   delta_amount: number;
   note: string | null;
+  batch_date?: string | null;
   sheet_row_key?: string | null;
   paid_submission_id: string | null;
   deleted_at?: string | null;
@@ -80,6 +82,7 @@ export interface PublicCapitalDebtBatch {
   id: string;
   delta_amount: number;
   note: string | null;
+  batch_date?: string | null;
   created_at: string;
 }
 

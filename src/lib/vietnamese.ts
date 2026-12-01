@@ -61,6 +61,39 @@ export function formatDateTimeVN(isoString: string): string {
 }
 
 /**
+ * Đổi ngày chuẩn ISO (YYYY-MM-DD) sang định dạng Việt Nam DD/MM/YYYY.
+ */
+export function formatBatchDateVN(batchDate: string): string {
+  const m = batchDate.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return batchDate;
+  return `${m[3]}/${m[2]}/${m[1]}`;
+}
+
+/**
+ * Lấy mốc timestamp (ms) phục vụ sắp xếp đợt thu từ ngày xa nhất tới gần nhất.
+ * Ưu tiên batch_date (múi giờ +07:00), fallback sang created_at.
+ */
+export function compareDebtBatchesAsc(
+  a: { batch_date?: string | null; created_at: string },
+  b: { batch_date?: string | null; created_at: string }
+): number {
+  const getPrimaryMs = (item: { batch_date?: string | null; created_at: string }) => {
+    if (item.batch_date && /^\d{4}-\d{2}-\d{2}$/.test(item.batch_date)) {
+      const parsed = Date.parse(`${item.batch_date}T00:00:00+07:00`);
+      if (!Number.isNaN(parsed)) return parsed;
+    }
+    const createdMs = Date.parse(item.created_at);
+    return Number.isNaN(createdMs) ? 0 : createdMs;
+  };
+
+  const diff = getPrimaryMs(a) - getPrimaryMs(b);
+  if (diff !== 0) return diff;
+
+  const createdDiff = Date.parse(a.created_at) - Date.parse(b.created_at);
+  return Number.isNaN(createdDiff) ? 0 : createdDiff;
+}
+
+/**
  * Formats elapsed seconds since fund creation into concise Vietnamese copy.
  */
 export function formatElapsedSinceCreation(seconds: number): string {
