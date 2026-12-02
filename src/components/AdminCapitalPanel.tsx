@@ -2,6 +2,10 @@
 
 import { Fragment, type MutableRefObject, useEffect, useMemo, useState } from "react";
 import {
+  AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   Calendar,
   Check,
   CheckSquare,
@@ -27,7 +31,11 @@ import {
   formatBatchDateVN,
   formatDateTimeVN,
   formatVND,
+  getBatchDateKey,
+  getBatchOverdueDays,
+  getTodayDateKeyVN,
   normalizeName,
+  shiftDateKey,
 } from "@/lib/vietnamese";
 import { authFetch } from "@/lib/supabase-browser";
 import { Button } from "@/components/ui/button";
@@ -85,6 +93,13 @@ export function AdminCapitalPanel({
 }: AdminCapitalPanelProps) {
   const [search, setSearch] = useState("");
   const [onlyIndebted, setOnlyIndebted] = useState(false);
+  const [onlyOverdue, setOnlyOverdue] = useState(false);
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [sortKey, setSortKey] = useState<"name" | "total_debt" | "remaining_debt">(
+    "name"
+  );
+  const [sortDir, setSortDir] = useState<"desc" | "asc">("desc");
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
 
   // Modal cộng/trừ tiền cho 1 người
@@ -139,9 +154,49 @@ export function AdminCapitalPanel({
     onSheetSyncingChange?.(syncingSheet);
   }, [syncingSheet, onSheetSyncingChange]);
 
+  const OVERDUE_DAYS_THRESHOLD = 7;
+  const todayKey = useMemo(() => getTodayDateKeyVN(), []);
+  const hasDateFilter = Boolean(dateFrom || dateTo);
+
+  const overdueInfo = useMemo(() => {
+    const byMember = new Map<string, { count: number; maxDays: number }>();
+    let batchCount = 0;
+    let maxDays = 0;
+
+    for (const log of debtLogs) {
+      const days = getBatchOverdueDays(log, todayKey);
+      if (days >= OVERDUE_DAYS_THRESHOLD) {
+        batchCount += 1;
+        if (days > maxDays) maxDays = days;
+        const prev = byMember.get(log.member_id);
+        if (!prev) {
+          byMember.set(log.member_id, { count: 1, maxDays: days });
+        } else {
+          byMember.set(log.member_id, {
+            count: prev.count + 1,
+            maxDays: Math.max(prev.maxDays, days),
+          });
+        }
+      }
+    }
+
+    return {
+      byMember,
+      batchCount,
+      memberCount: byMember.size,
+      maxDays,
+    };
+  }, [debtLogs, todayKey]);
+
   const logsByMemberId = useMemo(() => {
     const map = new Map<string, CapitalDebtLog[]>();
     for (const log of debtLogs) {
+      if (hasDateFilter) {
+        const key = getBatchDateKey(log);
+        if (!key) continue;
+        if (dateFrom && key < dateFrom) continue;
+        if (dateTo && key > dateTo) continue;
+      }
       const arr = map.get(log.member_id) ?? [];
       arr.push(log);
       map.set(log.member_id, arr);
@@ -150,16 +205,75 @@ export function AdminCapitalPanel({
       arr.sort(compareDebtBatchesAsc);
     }
     return map;
-  }, [debtLogs]);
+  }, [debtLogs, hasDateFilter, dateFrom, dateTo]);
+
+  const displayMembers = useMemo(() => {
+    if (!hasDateFilter) return members;
+    return members
+      .filter((m) => (logsByMemberId.get(m.id)?.length ?? 0) > 0)
+      .map((m) => {
+        const logs = logsByMemberId.get(m.id) ?? [];
+        const rangeTotalDebt = Math.max(
+          0,
+          logs.reduce((sum, l) => sum + l.delta_amount, 0)
+        );
+        const rangePaidAmount = logs.reduce(
+          (sum, l) =>
+            sum + (l.delta_amount > 0 && l.paid_submission_id ? l.delta_amount : 0),
+          0
+        );
+        const rangeRemainingDebt = Math.max(0, rangeTotalDebt - rangePaidAmount);
+        return {
+          ...m,
+          total_debt: rangeTotalDebt,
+          paid_amount: rangePaidAmount,
+          remaining_debt: rangeRemainingDebt,
+        };
+      });
+  }, [members, hasDateFilter, logsByMemberId]);
 
   const filteredMembers = useMemo(() => {
     const q = normalizeName(search);
-    return members.filter((m) => {
+    const base = displayMembers.filter((m) => {
       if (onlyIndebted && m.remaining_debt <= 0) return false;
+      if (onlyOverdue && !overdueInfo.byMember.has(m.id)) return false;
       if (q && !normalizeName(m.name).includes(q)) return false;
       return true;
     });
-  }, [members, search, onlyIndebted]);
+
+    if (sortKey === "name") return base;
+
+    return [...base].sort((a, b) => {
+      const diff =
+        sortDir === "desc"
+          ? b[sortKey] - a[sortKey]
+          : a[sortKey] - b[sortKey];
+      return diff;
+    });
+  }, [displayMembers, search, onlyIndebted, onlyOverdue, overdueInfo.byMember, sortKey, sortDir]);
+
+  const dateRangeTotals = useMemo(() => {
+    if (!hasDateFilter) return null;
+    return filteredMembers.reduce(
+      (acc, m) => {
+        acc.totalDebt += m.total_debt;
+        acc.remainingDebt += m.remaining_debt;
+        return acc;
+      },
+      { totalDebt: 0, remainingDebt: 0 }
+    );
+  }, [hasDateFilter, filteredMembers]);
+
+  const toggleSort = (key: "total_debt" | "remaining_debt") => {
+    if (sortKey !== key) {
+      setSortKey(key);
+      setSortDir("desc");
+    } else if (sortDir === "desc") {
+      setSortDir("asc");
+    } else {
+      setSortKey("name");
+    }
+  };
 
   const toggleExpand = (memberId: string) => {
     setExpandedIds((prev) => ({ ...prev, [memberId]: !prev[memberId] }));
@@ -827,6 +941,8 @@ export function AdminCapitalPanel({
           <ul className="space-y-1.5">
             {memberLogs.map((log) => {
               const debtChecked = selectedDebtLogIds.includes(log.id);
+              const overdueDays = getBatchOverdueDays(log, todayKey);
+              const isOverdue = overdueDays >= OVERDUE_DAYS_THRESHOLD;
               return (
                 <li
                   key={log.id}
@@ -838,7 +954,9 @@ export function AdminCapitalPanel({
                   } ${
                     isBulkDebtMode && debtChecked
                       ? "border-sky-400/50 bg-sky-500/10"
-                      : "border-slate-800/80 bg-[#0F172A]"
+                      : isOverdue
+                        ? "border-rose-500/40 bg-rose-500/10"
+                        : "border-slate-800/80 bg-[#0F172A]"
                   }`}
                 >
                   <div className="flex min-w-0 flex-1 items-start gap-2.5">
@@ -876,15 +994,23 @@ export function AdminCapitalPanel({
                           {log.note || (log.delta_amount > 0 ? "Ghi nợ" : "Giảm nợ")}
                         </span>
                         {log.delta_amount > 0 && (
-                          <span
-                            className={`rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${
-                              log.paid_submission_id
-                                ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-300"
-                                : "border-amber-500/30 bg-amber-500/10 text-amber-300"
-                            }`}
-                          >
-                            {log.paid_submission_id ? "Đã trả" : "Chưa trả"}
-                          </span>
+                          <>
+                            <span
+                              className={`rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${
+                                log.paid_submission_id
+                                  ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-300"
+                                  : "border-amber-500/30 bg-amber-500/10 text-amber-300"
+                              }`}
+                            >
+                              {log.paid_submission_id ? "Đã trả" : "Chưa trả"}
+                            </span>
+                            {isOverdue && (
+                              <span className="inline-flex items-center gap-1 rounded-md border border-rose-500/40 bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-rose-300 tabular-nums">
+                                <AlertTriangle className="h-2.5 w-2.5 shrink-0" />
+                                <span>Quá {overdueDays} ngày</span>
+                              </span>
+                            )}
+                          </>
                         )}
                       </div>
                       <div className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
@@ -1022,29 +1148,200 @@ export function AdminCapitalPanel({
         </div>
       )}
 
-      {/* Bộ lọc nhanh */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 bg-[#091020]/70 px-4 py-2.5">
-        <div className="relative min-w-[200px] flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Tìm theo tên..."
-            className="min-h-[38px] w-full rounded-lg border border-slate-800 bg-[#060B16] py-1.5 pr-3 pl-8 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
-          />
-        </div>
-        <button
-          type="button"
-          onClick={() => setOnlyIndebted((prev) => !prev)}
-          className={`min-h-[38px] rounded-lg border px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
-            onlyIndebted
-              ? "border-amber-400/50 bg-amber-500/15 text-amber-200"
-              : "border-slate-800 bg-[#060B16] text-slate-300 hover:border-slate-600"
-          }`}
+      {/* Cảnh báo đơn quá 7 ngày chưa thanh toán */}
+      {overdueInfo.batchCount > 0 && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2.5 border-b border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs"
         >
-          {onlyIndebted ? "Đang lọc: Còn nợ" : "Lọc: Còn nợ"}
-        </button>
+          <div className="flex items-center gap-2 text-rose-200">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400" />
+            <span>
+              <strong>Cảnh báo quá hạn:</strong> Có{" "}
+              <strong className="tabular-nums">{overdueInfo.batchCount} đơn</strong>{" "}
+              của{" "}
+              <strong className="tabular-nums">{overdueInfo.memberCount} người</strong>{" "}
+              đã quá 7 ngày chưa thanh toán (lâu nhất{" "}
+              <strong className="tabular-nums">{overdueInfo.maxDays} ngày</strong>).
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setOnlyOverdue((prev) => !prev)}
+            className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
+              onlyOverdue
+                ? "border-rose-400 bg-rose-600 text-white hover:bg-rose-500"
+                : "border-rose-500/40 bg-[#091020] text-rose-200 hover:bg-rose-500/20"
+            }`}
+          >
+            <span>
+              {onlyOverdue
+                ? "Đang lọc người quá hạn · Bỏ lọc"
+                : `Xem ${overdueInfo.memberCount} người quá hạn`}
+            </span>
+          </button>
+        </div>
+      )}
+
+      {/* Bộ lọc nhanh & Khoảng ngày */}
+      <div className="space-y-2 border-b border-slate-800 bg-[#091020]/70 px-4 py-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-[200px] flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Tìm theo tên..."
+              className="min-h-[38px] w-full rounded-lg border border-slate-800 bg-[#060B16] py-1.5 pr-3 pl-8 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => setOnlyIndebted((prev) => !prev)}
+            className={`min-h-[38px] rounded-lg border px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+              onlyIndebted
+                ? "border-amber-400/50 bg-amber-500/15 text-amber-200"
+                : "border-slate-800 bg-[#060B16] text-slate-300 hover:border-slate-600"
+            }`}
+          >
+            {onlyIndebted ? "Đang lọc: Còn nợ" : "Lọc: Còn nợ"}
+          </button>
+          {(overdueInfo.memberCount > 0 || onlyOverdue) && (
+            <button
+              type="button"
+              onClick={() => setOnlyOverdue((prev) => !prev)}
+              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+                onlyOverdue
+                  ? "border-rose-400/50 bg-rose-500/20 text-rose-200"
+                  : "border-rose-500/30 bg-[#060B16] text-rose-300 hover:border-rose-400/50"
+              }`}
+            >
+              <AlertTriangle className="h-3.5 w-3.5" />
+              <span>
+                {onlyOverdue
+                  ? `Quá hạn (${overdueInfo.memberCount})`
+                  : `Quá hạn ≥ 7n (${overdueInfo.memberCount})`}
+              </span>
+            </button>
+          )}
+        </div>
+
+        {/* Lọc theo khoảng ngày vận đơn */}
+        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+          <span className="inline-flex items-center gap-1 font-medium text-slate-400">
+            <Calendar className="h-3.5 w-3.5 text-sky-400" />
+            <span>Khoảng ngày:</span>
+          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <input
+              type="date"
+              aria-label="Từ ngày"
+              value={dateFrom}
+              max={dateTo || undefined}
+              onChange={(e) => setDateFrom(e.target.value)}
+              className="min-h-[32px] rounded-lg border border-slate-800 bg-[#060B16] px-2 py-1 text-[11px] text-slate-200 focus:border-sky-400 focus:outline-none"
+            />
+            <span className="text-slate-500">→</span>
+            <input
+              type="date"
+              aria-label="Đến ngày"
+              value={dateTo}
+              min={dateFrom || undefined}
+              onChange={(e) => setDateTo(e.target.value)}
+              className="min-h-[32px] rounded-lg border border-slate-800 bg-[#060B16] px-2 py-1 text-[11px] text-slate-200 focus:border-sky-400 focus:outline-none"
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-1">
+            <button
+              type="button"
+              onClick={() => {
+                setDateFrom(shiftDateKey(todayKey, -6));
+                setDateTo(todayKey);
+              }}
+              className="min-h-[30px] rounded-md border border-slate-800 bg-[#060B16] px-2 py-1 text-[11px] text-slate-300 hover:border-sky-400/50 hover:text-sky-300 cursor-pointer"
+            >
+              7 ngày qua
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDateFrom(`${todayKey.slice(0, 7)}-01`);
+                setDateTo(todayKey);
+              }}
+              className="min-h-[30px] rounded-md border border-slate-800 bg-[#060B16] px-2 py-1 text-[11px] text-slate-300 hover:border-sky-400/50 hover:text-sky-300 cursor-pointer"
+            >
+              Tháng này
+            </button>
+            {hasDateFilter && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDateFrom("");
+                  setDateTo("");
+                }}
+                className="inline-flex min-h-[30px] items-center gap-1 rounded-md border border-slate-700 bg-[#0F172A] px-2 py-1 text-[11px] text-slate-300 hover:border-rose-400/50 hover:text-rose-300 cursor-pointer"
+              >
+                <X className="h-3 w-3" />
+                <span>Xóa ngày</span>
+              </button>
+            )}
+          </div>
+          {dateRangeTotals && (
+            <span className="ml-auto text-[11px] text-sky-300 tabular-nums">
+              Trong kỳ ({filteredMembers.length} người): Tổng{" "}
+              <strong>{formatVND(dateRangeTotals.totalDebt)}</strong> · Còn nợ{" "}
+              <strong className="text-amber-300">
+                {formatVND(dateRangeTotals.remainingDebt)}
+              </strong>
+            </span>
+          )}
+        </div>
+
+        {/* Sắp xếp nhanh trên Mobile */}
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px] md:hidden">
+          <span className="text-slate-400">Sắp xếp:</span>
+          <button
+            type="button"
+            onClick={() => toggleSort("total_debt")}
+            className={`inline-flex min-h-[30px] items-center gap-1 rounded-md border px-2 py-1 font-medium cursor-pointer ${
+              sortKey === "total_debt"
+                ? "border-sky-400/50 bg-sky-500/15 text-sky-200"
+                : "border-slate-800 bg-[#060B16] text-slate-300"
+            }`}
+          >
+            <span>Tổng vốn</span>
+            {sortKey === "total_debt" ? (
+              sortDir === "desc" ? (
+                <ArrowDown className="h-3 w-3" />
+              ) : (
+                <ArrowUp className="h-3 w-3" />
+              )
+            ) : (
+              <ArrowUpDown className="h-3 w-3 text-slate-500" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => toggleSort("remaining_debt")}
+            className={`inline-flex min-h-[30px] items-center gap-1 rounded-md border px-2 py-1 font-medium cursor-pointer ${
+              sortKey === "remaining_debt"
+                ? "border-amber-400/50 bg-amber-500/15 text-amber-200"
+                : "border-slate-800 bg-[#060B16] text-slate-300"
+            }`}
+          >
+            <span>Còn nợ</span>
+            {sortKey === "remaining_debt" ? (
+              sortDir === "desc" ? (
+                <ArrowDown className="h-3 w-3" />
+              ) : (
+                <ArrowUp className="h-3 w-3" />
+              )
+            ) : (
+              <ArrowUpDown className="h-3 w-3 text-slate-500" />
+            )}
+          </button>
+        </div>
       </div>
 
       {selectingMembers && filteredMembers.length > 0 && (
@@ -1127,9 +1424,15 @@ export function AdminCapitalPanel({
               const isConfirmingDel = confirmDeleteId === member.id;
               const isDeleting = deletingId === member.id;
               const memberChecked = selectedMemberIds.includes(member.id);
+              const memberOverdue = overdueInfo.byMember.get(member.id);
 
               return (
-                <div key={member.id} className="p-3.5 space-y-2.5">
+                <div
+                  key={member.id}
+                  className={`p-3.5 space-y-2.5 ${
+                    memberOverdue ? "border-l-2 border-l-rose-500 bg-rose-500/[0.04]" : ""
+                  }`}
+                >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex min-w-0 flex-1 items-center gap-2">
                       {selectingMembers && (
@@ -1161,8 +1464,16 @@ export function AdminCapitalPanel({
                           <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
                         )}
                         <div className="min-w-0">
-                          <div className="truncate text-sm font-semibold text-slate-100">
-                            {member.name}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="truncate text-sm font-semibold text-slate-100">
+                              {member.name}
+                            </span>
+                            {memberOverdue && (
+                              <span className="inline-flex items-center gap-0.5 rounded border border-rose-500/40 bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-rose-300 tabular-nums">
+                                <AlertTriangle className="h-2.5 w-2.5 shrink-0" />
+                                <span>Quá {memberOverdue.maxDays}n</span>
+                              </span>
+                            )}
                           </div>
                           <div className="text-[11px] text-slate-400 tabular-nums">
                             {memberLogs.length} đợt nợ · Đã trả{" "}
@@ -1250,13 +1561,53 @@ export function AdminCapitalPanel({
                     Họ tên
                   </th>
                   <th scope="col" className="px-4 py-2.5 text-right">
-                    Tổng vốn
+                    <button
+                      type="button"
+                      onClick={() => toggleSort("total_debt")}
+                      title="Sắp xếp Tổng vốn cao ↔ thấp"
+                      className={`inline-flex items-center gap-1 uppercase transition-colors cursor-pointer ${
+                        sortKey === "total_debt"
+                          ? "text-sky-300"
+                          : "text-slate-400 hover:text-slate-200"
+                      }`}
+                    >
+                      <span>Tổng vốn</span>
+                      {sortKey === "total_debt" ? (
+                        sortDir === "desc" ? (
+                          <ArrowDown className="h-3.5 w-3.5" />
+                        ) : (
+                          <ArrowUp className="h-3.5 w-3.5" />
+                        )
+                      ) : (
+                        <ArrowUpDown className="h-3 w-3 opacity-60" />
+                      )}
+                    </button>
                   </th>
                   <th scope="col" className="px-4 py-2.5 text-right">
                     Đã trả
                   </th>
                   <th scope="col" className="px-4 py-2.5 text-right">
-                    Còn nợ
+                    <button
+                      type="button"
+                      onClick={() => toggleSort("remaining_debt")}
+                      title="Sắp xếp Còn nợ cao ↔ thấp"
+                      className={`inline-flex items-center gap-1 uppercase transition-colors cursor-pointer ${
+                        sortKey === "remaining_debt"
+                          ? "text-amber-300"
+                          : "text-slate-400 hover:text-slate-200"
+                      }`}
+                    >
+                      <span>Còn nợ</span>
+                      {sortKey === "remaining_debt" ? (
+                        sortDir === "desc" ? (
+                          <ArrowDown className="h-3.5 w-3.5" />
+                        ) : (
+                          <ArrowUp className="h-3.5 w-3.5" />
+                        )
+                      ) : (
+                        <ArrowUpDown className="h-3 w-3 opacity-60" />
+                      )}
+                    </button>
                   </th>
                   <th scope="col" className="px-4 py-2.5 text-right">
                     Thao tác
@@ -1270,6 +1621,7 @@ export function AdminCapitalPanel({
                   const isConfirmingDel = confirmDeleteId === member.id;
                   const isDeleting = deletingId === member.id;
                   const memberChecked = selectedMemberIds.includes(member.id);
+                  const memberOverdue = overdueInfo.byMember.get(member.id);
 
                   return (
                     <Fragment key={member.id}>
@@ -1279,8 +1631,10 @@ export function AdminCapitalPanel({
                             ? "bg-sky-500/10"
                             : isExpanded
                               ? "bg-[#131D33]/70"
-                              : "hover:bg-[#131D33]/40"
-                        }`}
+                              : memberOverdue
+                                ? "bg-rose-500/[0.04] hover:bg-rose-500/[0.08]"
+                                : "hover:bg-[#131D33]/40"
+                        } ${memberOverdue ? "border-l-2 border-l-rose-500" : ""}`}
                       >
                         <td className="px-4 py-3 text-xs text-slate-400 tabular-nums">
                           {selectingMembers ? (
@@ -1315,6 +1669,12 @@ export function AdminCapitalPanel({
                             {memberLogs.length > 0 && (
                               <span className="rounded-full border border-slate-700 bg-[#091020] px-1.5 py-0.5 text-[10px] text-slate-400 tabular-nums">
                                 {memberLogs.length} đợt
+                              </span>
+                            )}
+                            {memberOverdue && (
+                              <span className="inline-flex items-center gap-0.5 rounded-full border border-rose-500/40 bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-rose-300 tabular-nums">
+                                <AlertTriangle className="h-2.5 w-2.5 shrink-0" />
+                                <span>Quá {memberOverdue.maxDays}n</span>
                               </span>
                             )}
                           </button>

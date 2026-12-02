@@ -70,6 +70,77 @@ export function formatBatchDateVN(batchDate: string): string {
 }
 
 /**
+ * Lấy ngày hiện tại dạng YYYY-MM-DD theo múi giờ Việt Nam (Asia/Ho_Chi_Minh).
+ */
+export function getTodayDateKeyVN(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
+
+/**
+ * Trừ số ngày từ 1 date key YYYY-MM-DD, trả về YYYY-MM-DD.
+ */
+export function shiftDateKey(dateKey: string, deltaDays: number): string {
+  const m = dateKey.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return dateKey;
+  const utcMs = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + deltaDays);
+  const d = new Date(utcMs);
+  const yyyy = d.getUTCFullYear();
+  const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(d.getUTCDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+/**
+ * Lấy ngày chuẩn YYYY-MM-DD của 1 đợt nợ (ưu tiên batch_date, fallback sang created_at theo giờ VN).
+ */
+export function getBatchDateKey(item: {
+  batch_date?: string | null;
+  created_at: string;
+}): string | null {
+  if (item.batch_date && /^\d{4}-\d{2}-\d{2}$/.test(item.batch_date.trim())) {
+    return item.batch_date.trim();
+  }
+  const created = new Date(item.created_at);
+  if (Number.isNaN(created.getTime())) return null;
+  return getTodayDateKeyVN(created);
+}
+
+/**
+ * Tính số ngày đã trôi qua kể từ ngày vận đơn (chỉ tính cho đơn nợ dương chưa trả đủ).
+ */
+export function getBatchOverdueDays(
+  item: {
+    batch_date?: string | null;
+    created_at: string;
+    delta_amount: number;
+    paid_submission_id: string | null;
+  },
+  todayKey: string = getTodayDateKeyVN()
+): number {
+  if (item.delta_amount <= 0 || item.paid_submission_id) return 0;
+  const batchKey = getBatchDateKey(item);
+  if (!batchKey) return 0;
+
+  const parseUtcDay = (key: string) => {
+    const m = key.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return NaN;
+    return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  };
+
+  const batchMs = parseUtcDay(batchKey);
+  const todayMs = parseUtcDay(todayKey);
+  if (Number.isNaN(batchMs) || Number.isNaN(todayMs)) return 0;
+
+  const diffDays = Math.floor((todayMs - batchMs) / (24 * 60 * 60 * 1000));
+  return Math.max(0, diffDays);
+}
+
+/**
  * Lấy mốc timestamp (ms) phục vụ sắp xếp đợt thu từ ngày xa nhất tới gần nhất.
  * Ưu tiên batch_date (múi giờ +07:00), fallback sang created_at.
  */
