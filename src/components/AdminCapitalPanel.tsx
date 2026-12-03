@@ -1207,24 +1207,6 @@ export function AdminCapitalPanel({
           >
             {onlyIndebted ? "Đang lọc: Còn nợ" : "Lọc: Còn nợ"}
           </button>
-          {(overdueInfo.memberCount > 0 || onlyOverdue) && (
-            <button
-              type="button"
-              onClick={() => setOnlyOverdue((prev) => !prev)}
-              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
-                onlyOverdue
-                  ? "border-rose-400/50 bg-rose-500/20 text-rose-200"
-                  : "border-rose-500/30 bg-[#060B16] text-rose-300 hover:border-rose-400/50"
-              }`}
-            >
-              <AlertTriangle className="h-3.5 w-3.5" />
-              <span>
-                {onlyOverdue
-                  ? `Quá hạn (${overdueInfo.memberCount})`
-                  : `Quá hạn ≥ 7n (${overdueInfo.memberCount})`}
-              </span>
-            </button>
-          )}
         </div>
 
         {/* Lọc theo khoảng ngày vận đơn */}
