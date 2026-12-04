@@ -232,6 +232,49 @@ export function parseMemberList(raw: string): string[] {
 }
 
 /**
+ * Tách danh sách tên người nộp từ trường payer_name của 1 lượt nộp
+ * (hỗ trợ 1 người hoặc nhiều người nộp gộp cách nhau bằng dấu phẩy / chấm phẩy),
+ * tự loại bỏ trùng lặp theo tên chuẩn hóa.
+ */
+export function splitSubmissionPayers(payerName: string): string[] {
+  const cleaned = payerName.trim();
+  if (!cleaned) return [];
+
+  const parts = cleaned
+    .split(/[,;]+/)
+    .map((part) => part.trim().replace(/\s+/g, " "))
+    .filter(Boolean);
+
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const name of parts) {
+    const key = normalizeName(name);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    result.push(name);
+  }
+  return result;
+}
+
+/**
+ * Đếm tổng số người đã nộp từ danh sách các lượt nộp (lượt nộp gộp nhiều người được tính đủ theo số người).
+ */
+export function countPaidPeople(
+  submissions: Array<{ payer_name: string }>
+): number {
+  let total = 0;
+  for (const sub of submissions) {
+    const names = splitSubmissionPayers(sub.payer_name);
+    if (names.length > 0) {
+      total += names.length;
+    } else if (sub.payer_name.trim()) {
+      total += 1;
+    }
+  }
+  return total;
+}
+
+/**
  * Computes members from expectedMembers who have not yet submitted,
  * sorted A-Z by Vietnamese last name.
  */
@@ -242,19 +285,15 @@ export function computeUnpaidMembers(
   if (!expectedMembers.length) return [];
 
   const paidNormalized = new Set(
-    submissions.map((s) => normalizeName(s.payer_name))
+    submissions.flatMap((s) =>
+      splitSubmissionPayers(s.payer_name).map((n) => normalizeName(n))
+    )
   );
 
   const unpaid = expectedMembers.filter((member) => {
     const normMember = normalizeName(member);
     if (!normMember) return false;
-    if (paidNormalized.has(normMember)) return false;
-
-    // Also match if either full normalized name contains the other (handles slight variations)
-    for (const paid of paidNormalized) {
-      if (paid === normMember) return false;
-    }
-    return true;
+    return !paidNormalized.has(normMember);
   });
 
   return sortByVietnameseLastName(unpaid, (name) => name);

@@ -18,6 +18,8 @@ import {
   Search,
   Sparkles,
   Upload,
+  Users,
+  X,
 } from "lucide-react";
 import { compressImageFile } from "@/lib/image-compress";
 import {
@@ -25,6 +27,7 @@ import {
   formatVND,
   normalizeName,
   sortByVietnameseLastName,
+  splitSubmissionPayers,
 } from "@/lib/vietnamese";
 import type { PublicSubmission } from "@/types/fund";
 
@@ -76,7 +79,8 @@ export function PayerStepForm({
   const hasRoster = expectedMembers.length > 0;
   const [step, setStep] = useState<Step>(1);
   const [direction, setDirection] = useState<1 | -1>(1);
-  const [payerName, setPayerName] = useState("");
+  const [selectedNames, setSelectedNames] = useState<string[]>([]);
+  const [manualNamesInput, setManualNamesInput] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [manualInputMode, setManualInputMode] = useState(false);
 
@@ -97,7 +101,11 @@ export function PayerStepForm({
   const fileInputId = useId();
 
   const sortedRoster = useMemo(() => {
-    const paidSet = new Set(paidNames.map((n) => normalizeName(n)));
+    const paidSet = new Set(
+      paidNames.flatMap((n) =>
+        splitSubmissionPayers(n).map((item) => normalizeName(item))
+      )
+    );
     return sortByVietnameseLastName(expectedMembers, (name) => name).map(
       (name) => ({
         name,
@@ -105,6 +113,18 @@ export function PayerStepForm({
       })
     );
   }, [expectedMembers, paidNames]);
+
+  const effectiveNames = useMemo(() => {
+    if (hasRoster && !manualInputMode) {
+      return selectedNames;
+    }
+    return splitSubmissionPayers(manualNamesInput);
+  }, [hasRoster, manualInputMode, selectedNames, manualNamesInput]);
+
+  const totalAmount =
+    effectiveNames.length > 0
+      ? effectiveNames.length * amountPerPerson
+      : amountPerPerson;
 
   const filteredRoster = useMemo(() => {
     const q = normalizeName(searchQuery);
@@ -185,15 +205,30 @@ export function PayerStepForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, proofPreview]);
 
-  const goToStep2 = (selectedName?: string) => {
-    const cleaned = (selectedName ?? payerName).trim().replace(/\s+/g, " ");
-    if (!cleaned) {
+  const toggleRosterName = (name: string) => {
+    const norm = normalizeName(name);
+    setSelectedNames((prev) => {
+      const exists = prev.some((n) => normalizeName(n) === norm);
+      if (exists) {
+        return prev.filter((n) => normalizeName(n) !== norm);
+      }
+      return [...prev, name];
+    });
+    setError(null);
+  };
+
+  const goToStep2 = () => {
+    if (effectiveNames.length === 0) {
       setError(
         hasRoster && !manualInputMode
-          ? "Vui lòng chọn tên của bạn trong danh sách."
-          : "Vui lòng nhập họ tên của bạn trước khi tiếp tục."
+          ? "Vui lòng chọn ít nhất 1 tên trong danh sách."
+          : "Vui lòng nhập ít nhất 1 họ tên trước khi tiếp tục."
       );
       nameInputRef.current?.focus();
+      return;
+    }
+    if (effectiveNames.length > 30) {
+      setError("Tối đa 30 người trong một lần nộp gộp.");
       return;
     }
     setError(null);
@@ -216,6 +251,12 @@ export function PayerStepForm({
       return;
     }
 
+    if (effectiveNames.length === 0) {
+      setError("Vui lòng chọn hoặc nhập ít nhất 1 người nộp.");
+      setStep(1);
+      return;
+    }
+
     if (!proofFile) {
       setError("Vui lòng tải lên ảnh chụp màn hình giao dịch chuyển khoản.");
       return;
@@ -231,7 +272,8 @@ export function PayerStepForm({
       });
 
       const body = new FormData();
-      body.append("payerName", payerName.trim());
+      body.append("payerName", effectiveNames.join(", "));
+      body.append("payerNames", JSON.stringify(effectiveNames));
       body.append("proofFile", compressedProof);
 
       const res = await fetch(`/api/funds/${slug}/submissions`, {
@@ -259,7 +301,8 @@ export function PayerStepForm({
 
   const handleReset = () => {
     setDirection(-1);
-    setPayerName("");
+    setSelectedNames([]);
+    setManualNamesInput("");
     setSearchQuery("");
     setManualInputMode(false);
     if (proofPreview) URL.revokeObjectURL(proofPreview);
@@ -392,10 +435,15 @@ export function PayerStepForm({
             >
               {hasRoster && !manualInputMode ? (
                 <div className="space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-sm font-medium text-slate-200">
-                      Chọn tên của bạn <span className="text-rose-400">*</span>
-                    </span>
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <span className="text-sm font-medium text-slate-200">
+                        Chọn tên người nộp <span className="text-rose-400">*</span>
+                      </span>
+                      <p className="mt-0.5 text-[11px] text-slate-400">
+                        Có thể chọn nhiều người cùng lúc để trả hộ ({formatVND(amountPerPerson)}/người)
+                      </p>
+                    </div>
                     <button
                       type="button"
                       onClick={() => {
@@ -434,22 +482,22 @@ export function PayerStepForm({
                       filteredRoster.map(({ name, paid }) => {
                         const selected =
                           !paid &&
-                          normalizeName(payerName) === normalizeName(name);
+                          selectedNames.some(
+                            (item) => normalizeName(item) === normalizeName(name)
+                          );
 
                         return (
                           <button
                             key={name}
                             type="button"
                             disabled={paid}
-                            onClick={() => {
-                              setPayerName(name);
-                              setError(null);
-                            }}
+                            aria-pressed={selected}
+                            onClick={() => toggleRosterName(name)}
                             className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left text-sm transition ${
                               paid
                                 ? "cursor-not-allowed border-slate-800/60 bg-[#091020]/50 text-slate-500"
                                 : selected
-                                  ? "border-sky-400 bg-sky-500/20 font-semibold text-slate-50 shadow-xs"
+                                  ? "border-sky-400 bg-sky-500/20 font-semibold text-slate-100 shadow-xs"
                                   : "border-slate-800 bg-[#091020] text-slate-200 hover:border-sky-400/50 hover:bg-[#16223A]"
                             }`}
                           >
@@ -467,15 +515,72 @@ export function PayerStepForm({
                       })
                     )}
                   </div>
+
+                  {selectedNames.length > 0 && (
+                    <div className="rounded-xl border border-sky-400/30 bg-sky-500/10 p-3 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-200">
+                          <Users className="h-3.5 w-3.5 text-sky-400" />
+                          <span>
+                            Đã chọn{" "}
+                            <strong className="text-sky-300 tabular-nums">
+                              {selectedNames.length}
+                            </strong>{" "}
+                            người
+                          </span>
+                          <span className="text-slate-500">·</span>
+                          <span>
+                            Tổng cần chuyển:{" "}
+                            <strong className="text-sky-300 tabular-nums">
+                              {formatVND(totalAmount)}
+                            </strong>
+                            {selectedNames.length > 1 && (
+                              <span className="ml-1 text-[11px] text-slate-400 tabular-nums">
+                                ({selectedNames.length} × {formatVND(amountPerPerson)})
+                              </span>
+                            )}
+                          </span>
+                        </div>
+                        {selectedNames.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => setSelectedNames([])}
+                            className="text-[11px] font-medium text-slate-400 hover:text-rose-300 hover:underline"
+                          >
+                            Bỏ chọn tất cả
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {selectedNames.map((name) => (
+                          <span
+                            key={name}
+                            className="inline-flex items-center gap-1 rounded-lg border border-sky-400/30 bg-[#091020] px-2 py-1 text-xs font-medium text-slate-200"
+                          >
+                            <span>{name}</span>
+                            <button
+                              type="button"
+                              onClick={() => toggleRosterName(name)}
+                              aria-label={`Bỏ chọn ${name}`}
+                              className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-rose-300"
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div>
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <label
                       htmlFor={nameInputId}
                       className="block text-sm font-medium text-slate-200"
                     >
-                      Họ và tên của bạn <span className="text-rose-400">*</span>
+                      Họ và tên người nộp <span className="text-rose-400">*</span>
                     </label>
                     {hasRoster && (
                       <button
@@ -490,6 +595,9 @@ export function PayerStepForm({
                       </button>
                     )}
                   </div>
+                  <p className="mt-0.5 text-[11px] text-slate-400">
+                    Nếu trả hộ nhiều người, nhập các tên cách nhau bằng dấu phẩy (,).
+                  </p>
                   <input
                     ref={nameInputRef}
                     id={nameInputId}
@@ -497,11 +605,11 @@ export function PayerStepForm({
                     type="text"
                     autoComplete="name"
                     enterKeyHint="next"
-                    maxLength={100}
+                    maxLength={500}
                     required
-                    value={payerName}
+                    value={manualNamesInput}
                     onChange={(e) => {
-                      setPayerName(e.target.value);
+                      setManualNamesInput(e.target.value);
                       if (error) setError(null);
                     }}
                     onKeyDown={(e) => {
@@ -510,9 +618,22 @@ export function PayerStepForm({
                         goToStep2();
                       }
                     }}
-                    placeholder="VD: Nguyễn Văn An"
+                    placeholder="VD: Nguyễn Văn An, Trần Thị Bình"
                     className="mt-2 block w-full rounded-xl border border-slate-800 bg-[#091020] px-3.5 py-2.5 text-base text-slate-100 placeholder:text-slate-500 transition focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
                   />
+                  {effectiveNames.length > 0 && (
+                    <div className="mt-2 inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-sky-400/30 bg-sky-500/10 px-2.5 py-1 text-xs text-slate-200">
+                      <Users className="h-3.5 w-3.5 text-sky-400" />
+                      <span>
+                        {effectiveNames.length > 1
+                          ? `Nộp gộp ${effectiveNames.length} người · Tổng cần chuyển:`
+                          : "Số tiền cần chuyển:"}
+                      </span>
+                      <strong className="text-sky-300 tabular-nums">
+                        {formatVND(totalAmount)}
+                      </strong>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -522,7 +643,11 @@ export function PayerStepForm({
                   onClick={() => goToStep2()}
                   className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-blue-950/50 transition hover:from-blue-500 hover:to-sky-400 active:scale-[0.98]"
                 >
-                  <span>Tiếp theo</span>
+                  <span>
+                    {effectiveNames.length > 1
+                      ? `Tiếp theo (${effectiveNames.length} người)`
+                      : "Tiếp theo"}
+                  </span>
                   <ArrowRight className="h-4 w-4" />
                 </button>
               </div>
@@ -548,15 +673,28 @@ export function PayerStepForm({
                 >
                   Tải ảnh minh chứng đã chuyển{" "}
                   <span className="font-semibold text-sky-300 tabular-nums">
-                    {formatVND(amountPerPerson)}
+                    {formatVND(totalAmount)}
                   </span>
                 </h3>
-                <p className="mt-1 text-xs text-slate-400">
-                  Người nộp:{" "}
-                  <span className="font-semibold text-slate-100">
-                    {payerName}
-                  </span>
-                </p>
+                {effectiveNames.length > 1 ? (
+                  <p className="mt-1 text-xs text-slate-400">
+                    Gộp{" "}
+                    <span className="font-semibold text-sky-300 tabular-nums">
+                      {effectiveNames.length} người
+                    </span>{" "}
+                    ({formatVND(amountPerPerson)} / người):{" "}
+                    <span className="font-semibold text-slate-100">
+                      {effectiveNames.join(", ")}
+                    </span>
+                  </p>
+                ) : (
+                  <p className="mt-1 text-xs text-slate-400">
+                    Người nộp:{" "}
+                    <span className="font-semibold text-slate-100">
+                      {effectiveNames[0] ?? ""}
+                    </span>
+                  </p>
+                )}
               </div>
 
               <div
@@ -692,13 +830,29 @@ export function PayerStepForm({
                   </motion.div>
 
                   <div className="space-y-1.5">
-                    <h3
-                      ref={step3HeadingRef}
-                      tabIndex={-1}
-                      className="text-base font-semibold text-slate-100 outline-none"
-                    >
-                      Chúc mừng {submittedRecord.payer_name}! Bạn đã hoàn thành đóng quỹ.
-                    </h3>
+                    {(() => {
+                      const coveredNames = splitSubmissionPayers(
+                        submittedRecord.payer_name
+                      );
+                      return (
+                        <>
+                          <h3
+                            ref={step3HeadingRef}
+                            tabIndex={-1}
+                            className="text-base font-semibold text-slate-100 outline-none"
+                          >
+                            {coveredNames.length > 1
+                              ? `Đã hoàn thành đóng quỹ cho ${coveredNames.length} người!`
+                              : `Chúc mừng ${submittedRecord.payer_name}! Bạn đã hoàn thành đóng quỹ.`}
+                          </h3>
+                          {coveredNames.length > 1 && (
+                            <p className="text-xs text-slate-300">
+                              Gồm: {coveredNames.join(", ")}
+                            </p>
+                          )}
+                        </>
+                      );
+                    })()}
                     <div className="flex flex-wrap items-center gap-2 text-xs">
                       <span className="inline-flex items-center gap-1 rounded-md border border-sky-400/30 bg-sky-500/10 px-2.5 py-0.5 font-semibold text-sky-300 tabular-nums">
                         {formatVND(submittedRecord.amount_paid)}

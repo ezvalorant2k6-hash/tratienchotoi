@@ -11,6 +11,7 @@ import {
   toPublicSubmission,
   updateSubmission,
 } from "@/lib/storage";
+import { normalizeName, splitSubmissionPayers } from "@/lib/vietnamese";
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const ALLOWED_MIME = new Set([
@@ -39,6 +40,7 @@ export async function POST(
     const payerName = String(formData.get("payerName") ?? "")
       .trim()
       .replace(/\s+/g, " ");
+    const payerNamesRaw = String(formData.get("payerNames") ?? "").trim();
     const memberIdRaw = String(formData.get("memberId") ?? "").trim();
     const amountPaidRaw = Number(formData.get("amountPaid"));
     const payerNoteRaw = String(formData.get("payerNote") ?? "")
@@ -149,11 +151,84 @@ export async function POST(
 
       canonicalMemberId = member.id;
       canonicalPayerName = member.name;
-    } else if (!payerName || payerName.length > 100) {
-      return NextResponse.json(
-        { error: "Vui lòng nhập họ tên hợp lệ (tối đa 100 ký tự)." },
-        { status: 400 }
-      );
+    } else {
+      let selectedNames: string[] = [];
+      if (payerNamesRaw) {
+        try {
+          const parsed = JSON.parse(payerNamesRaw);
+          if (!Array.isArray(parsed)) {
+            return NextResponse.json(
+              { error: "Danh sách người nộp không hợp lệ." },
+              { status: 400 }
+            );
+          }
+          const seen = new Set<string>();
+          for (const item of parsed) {
+            if (typeof item !== "string") continue;
+            const cleaned = item.trim().replace(/\s+/g, " ");
+            const key = normalizeName(cleaned);
+            if (!cleaned || !key || seen.has(key)) continue;
+            seen.add(key);
+            selectedNames.push(cleaned);
+          }
+        } catch {
+          return NextResponse.json(
+            { error: "Danh sách người nộp không hợp lệ." },
+            { status: 400 }
+          );
+        }
+      } else {
+        selectedNames = splitSubmissionPayers(payerName);
+      }
+
+      if (selectedNames.length === 0) {
+        return NextResponse.json(
+          { error: "Vui lòng chọn hoặc nhập ít nhất 1 họ tên hợp lệ." },
+          { status: 400 }
+        );
+      }
+
+      if (selectedNames.length > 30) {
+        return NextResponse.json(
+          { error: "Tối đa 30 người trong một lần nộp gộp." },
+          { status: 400 }
+        );
+      }
+
+      if (
+        selectedNames.some((n) => n.length > 100) ||
+        selectedNames.join(", ").length > 1000
+      ) {
+        return NextResponse.json(
+          { error: "Tên người nộp quá dài (tối đa 100 ký tự mỗi người)." },
+          { status: 400 }
+        );
+      }
+
+      if (fund.expected_members.length > 0) {
+        const existingSubs = await listSubmissionsByFundId(fund.id);
+        const expectedSet = new Set(
+          fund.expected_members.map((m) => normalizeName(m))
+        );
+        const paidSet = new Set(
+          existingSubs.flatMap((s) =>
+            splitSubmissionPayers(s.payer_name).map((n) => normalizeName(n))
+          )
+        );
+        const alreadyPaid = selectedNames.filter((name) => {
+          const norm = normalizeName(name);
+          return expectedSet.has(norm) && paidSet.has(norm);
+        });
+        if (alreadyPaid.length > 0) {
+          return NextResponse.json(
+            { error: `${alreadyPaid.join(", ")} đã nộp trước đó rồi.` },
+            { status: 400 }
+          );
+        }
+      }
+
+      canonicalPayerName = selectedNames.join(", ");
+      expectedAmount = fund.amount_per_person * selectedNames.length;
     }
 
     if (!(proofFile instanceof File) || proofFile.size === 0) {

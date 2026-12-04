@@ -10,9 +10,11 @@ import {
   Users,
 } from "lucide-react";
 import {
+  countPaidPeople,
   formatDateTimeVN,
   formatElapsedSinceCreation,
   formatVND,
+  splitSubmissionPayers,
 } from "@/lib/vietnamese";
 import type { AiStatus, PublicSubmission } from "@/types/fund";
 
@@ -88,7 +90,9 @@ export function FundSummaryTable({
               Danh sách đã nộp
             </h2>
             <span className="rounded-full border border-sky-400/30 bg-sky-500/10 px-2.5 py-0.5 text-xs font-semibold text-sky-300 tabular-nums">
-              {submissions.length} người
+              {isCapitalMode
+                ? `${submissions.length} lượt`
+                : `${countPaidPeople(submissions)} người`}
             </span>
           </div>
           <span className="text-[11px] text-slate-400">
@@ -130,6 +134,7 @@ export function FundSummaryTable({
               <tbody className="divide-y divide-slate-800/70">
                 {submissions.map((sub, idx) => {
                   const isHighlighted = highlightSubmissionId === sub.id;
+                  const payers = splitSubmissionPayers(sub.payer_name);
                   return (
                     <tr
                       key={sub.id}
@@ -143,8 +148,13 @@ export function FundSummaryTable({
                         {idx + 1}
                       </td>
                       <td className="px-4 py-2.5 font-medium text-slate-100">
-                        <div className="inline-flex items-center gap-1.5">
+                        <div className="inline-flex flex-wrap items-center gap-1.5">
                           <span>{sub.payer_name}</span>
+                          {!isCapitalMode && payers.length > 1 && (
+                            <span className="rounded-md border border-sky-400/30 bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-medium text-sky-300 tabular-nums">
+                              {payers.length} người
+                            </span>
+                          )}
                           {isHighlighted && (
                             <span className="rounded bg-sky-500 px-1.5 py-0.5 text-[10px] font-semibold text-slate-950">
                               Mới nộp

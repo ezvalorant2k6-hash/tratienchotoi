@@ -8,6 +8,7 @@ import { Calendar, Check, CheckCircle2, Copy, Lock, RefreshCw } from "lucide-rea
 import { toast } from "sonner";
 import {
   computeUnpaidMembers,
+  countPaidPeople,
   formatDateTimeVN,
   formatVND,
   sortByVietnameseLastName,
@@ -121,6 +122,11 @@ export function PublicFundClient({
 
   const totalCollected = useMemo(
     () => sortedSubmissions.reduce((sum, s) => sum + s.amount_paid, 0),
+    [sortedSubmissions]
+  );
+
+  const paidPeopleCount = useMemo(
+    () => countPaidPeople(sortedSubmissions),
     [sortedSubmissions]
   );
 
@@ -329,7 +335,7 @@ export function PublicFundClient({
                   </span>
                 </div>
                 <div className="text-xs font-semibold text-slate-300">
-                  {sortedSubmissions.length} / {fund.target_people} người (
+                  {paidPeopleCount} / {fund.target_people} người (
                   {progressPercent}%)
                 </div>
               </div>

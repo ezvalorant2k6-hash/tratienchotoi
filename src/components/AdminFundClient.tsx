@@ -35,10 +35,12 @@ import {
 } from "@/lib/retention";
 import {
   computeUnpaidMembers,
+  countPaidPeople,
   formatDateTimeVN,
   formatElapsedSinceCreation,
   formatVND,
   sortByVietnameseLastName,
+  splitSubmissionPayers,
 } from "@/lib/vietnamese";
 import type {
   AdminSubmission,
@@ -131,6 +133,10 @@ export function AdminFundClient({
 
   const totalCollected = useMemo(
     () => sortedSubmissions.reduce((sum, s) => sum + s.amount_paid, 0),
+    [sortedSubmissions]
+  );
+  const paidPeopleCount = useMemo(
+    () => countPaidPeople(sortedSubmissions),
     [sortedSubmissions]
   );
   const needsReviewCount = useMemo(
@@ -676,8 +682,13 @@ export function AdminFundClient({
                     <div className="rounded-xl border border-slate-800 bg-[#091020] p-3">
                       <div className="text-[11px] text-slate-400">Đã nộp</div>
                       <div className="mt-1 text-base font-bold tracking-tight text-slate-100 tabular-nums">
-                        {sortedSubmissions.length} / {fund.target_people}
+                        {paidPeopleCount} / {fund.target_people}
                       </div>
+                      {paidPeopleCount !== sortedSubmissions.length && (
+                        <div className="mt-0.5 text-[10px] text-slate-400 tabular-nums">
+                          {sortedSubmissions.length} lượt gửi bill
+                        </div>
+                      )}
                     </div>
                     <div className="rounded-xl border border-slate-800 bg-[#091020] p-3">
                       <div className="text-[11px] text-slate-400">
@@ -957,7 +968,11 @@ export function AdminFundClient({
               id={tableHeadingId}
               className="text-sm font-semibold text-slate-100"
             >
-              Chi tiết bill &amp; duyệt ({sortedSubmissions.length})
+              Chi tiết bill &amp; duyệt ({sortedSubmissions.length}
+              {!isCapitalMode && paidPeopleCount !== sortedSubmissions.length
+                ? ` bill · ${paidPeopleCount} người`
+                : ""}
+              )
             </h2>
           </div>
 
@@ -1002,6 +1017,7 @@ export function AdminFundClient({
                   {sortedSubmissions.map((sub, idx) => {
                     const isEditing = editingId === sub.id;
                     const isBusy = busyId === sub.id;
+                    const payers = splitSubmissionPayers(sub.payer_name);
 
                     return (
                       <tr key={sub.id} className="hover:bg-[#16223A]/60">
@@ -1009,7 +1025,14 @@ export function AdminFundClient({
                           {idx + 1}
                         </td>
                         <td className="px-4 py-3 font-medium text-slate-100">
-                          <div>{sub.payer_name}</div>
+                          <div className="inline-flex flex-wrap items-center gap-1.5">
+                            <span>{sub.payer_name}</span>
+                            {!isCapitalMode && payers.length > 1 && (
+                              <span className="rounded-md border border-sky-400/30 bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-medium text-sky-300 tabular-nums">
+                                {payers.length} người
+                              </span>
+                            )}
+                          </div>
                           {sub.payer_note && (
                             <div className="mt-0.5 text-[11px] font-normal text-slate-400">
                               {sub.payer_note}
